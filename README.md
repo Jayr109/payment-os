@@ -6,6 +6,10 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 
 ## Useful Resources
 
+- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
+- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- [TailwindCSS Docs](https://tailwindcss.com/docs/styling-with-utility-classes) - tailwind CSS documentation.
+- [ReactJS Reference](https://react.dev/reference/react) - ReactJS documentation.
 
 ## Getting Started
 
