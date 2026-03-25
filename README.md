@@ -10,6 +10,7 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 - [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
 - [TailwindCSS Docs](https://tailwindcss.com/docs/styling-with-utility-classes) - tailwind CSS documentation.
 - [ReactJS Reference](https://react.dev/reference/react) - ReactJS documentation.
+- [**FOR BACKEND** - Next.js API Routes docs](https://nextjs.org/blog/building-apis-with-nextjs#12-app-router-vs-pages-router)
 
 ## Getting Started
 
