@@ -1,6 +1,6 @@
 # Team 84 - Project 3
 
-MVP hosted at: [csce331-project3.blakeleynicholson.com](csce331-project3.blakeleynicholson.com) OR [csce-331-team-84-project-3.vercel.app](csce-331-team-84-project-3.vercel.app) 
+MVP hosted at: [csce331-project3.blakeleynicholson.com](https://csce331-project3.blakeleynicholson.com) OR [csce-331-team-84-project-3.vercel.app](https://csce-331-team-84-project-3.vercel.app) 
 
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
