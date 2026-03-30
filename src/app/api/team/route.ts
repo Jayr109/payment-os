@@ -54,3 +54,46 @@ async function getItemCostById(number: number): Promise<number | null> {
   }
 }
 
+// Structure for delete function (deletes a single row in a table)
+export async function DELETE(request: Request) {
+
+  const { searchParams } = new URL(request.url);
+  const id = searchParams.get('id');         
+
+ 
+  if (!id) {
+    return Response.json(
+      { error: 'Missing required field: id' },
+      { status: 400 }
+    );
+  }
+
+  try {
+    const result = await pool.query(
+      'DELETE FROM team_members WHERE name = $1', // team_members added as a placeholder for other tables 
+      [id]                                        
+    );
+
+    if (result.rowCount === 0) {
+      console.log(`No member found with id: ${id}`);
+      return Response.json(
+        { success: false, message: `No member found with id: ${id}` },
+        { status: 404 }        
+      );
+    }
+
+    console.log(`SUCCESS: Deleted member '${id}'`);
+    return Response.json({
+      success: true,
+      message: `Member '${id}' deleted successfully.`
+    });
+
+  } catch (error: any) {
+    console.error(`FAILURE: Could not delete member — ${error.message}`);
+    return Response.json(
+      { success: false, error: error.message },
+      { status: 500 }                        // 500 = Internal Server Error
+    );
+  }
+}
+
