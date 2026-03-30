@@ -4,7 +4,7 @@ import path from 'path';
 
 export const runtime = 'nodejs';
 
-dotenv.config({ path: path.join(process.cwd(), 'db_cred.env') });
+dotenv.config({ path: path.join(process.cwd(), '.env') });
 
 console.log({
   DB_HOST: process.env.DB_HOST,
@@ -38,7 +38,7 @@ const allowedTables = new Set([
   'zreport',
 ]);
 
-export async function GET(request) {
+export async function GET(request: { url: string | URL; }) {
   const { searchParams } = new URL(request.url);
   const table = searchParams.get('table') || 'inventory';
 
@@ -49,7 +49,7 @@ export async function GET(request) {
   try {
     const result = await pool.query(`SELECT * FROM ${table} LIMIT 50`);
     return Response.json(result.rows);
-  } catch (error) {
+  } catch (error: any) {
     console.error('DB ERROR:', error);
     return Response.json(
       {
