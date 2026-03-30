@@ -6,12 +6,12 @@ export const runtime = 'nodejs';
 
 dotenv.config({ path: path.join(process.cwd(), '.env') });
 
-console.log({
-  DB_HOST: process.env.DB_HOST,
-  DB_USER: process.env.DB_USER,
-  DB_NAME: process.env.DB_NAME,
-  passwordLoaded: !!process.env.DB_PASSWORD,
-});
+// console.log({
+//   DB_HOST: process.env.DB_HOST,
+//   DB_USER: process.env.DB_USER,
+//   DB_NAME: process.env.DB_NAME,
+//   passwordLoaded: !!process.env.DB_PASSWORD,
+// });
 
 const { Pool } = pg;
 
