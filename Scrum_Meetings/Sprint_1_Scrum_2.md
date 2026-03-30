@@ -1,6 +1,6 @@
-# SCRUM Meeting 1 for Project 3
+# SCRUM Meeting 2 for Project 3
 
-Prepared by: Vikram Evans 
+Prepared by: Vikram Evans                                            
 Meeting Date: 3/29/26
 
 ## Meeting Attendees
