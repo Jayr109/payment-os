@@ -1,3 +1,5 @@
+// TODO: Add suspense for dashboard to have a loading skeleton
+
 "use client";
 
 import {Item} from "@/components/ui/item";
@@ -193,6 +195,21 @@ export default function CashierDashboard({drinks} : {drinks: DrinkDetails[]}) {
 			customerName: "",
 		},
 	});
+	
+	const [drawerOpen, setDrawerOpen] = useState(false);
+
+	const [checkoutDrawerOpen, setCheckoutDrawerOpen] = useState(false);
+
+	const [drinkDetails, setDrinkDetails] = useState<DrinkDetails>();
+	const [drinkName, setDrinkName] = useState("");
+	const [drinkId, setDrinkId] = useState(-1);
+
+	const [currDrinkToppings, setCurrDrinkToppings] = useState<{[key: string]: boolean}>({});
+
+	const [currDrinks, setCurrDrinks] = useState<OrderDrink[]>([]);
+
+	const [currCost, setCurrCost] = useState<number>(0.00);
+
 
 	function onCheckoutFormSubmit(data: z.infer<typeof checkoutFormSchema>) {
 		console.log("checkout submitted");
@@ -206,23 +223,14 @@ export default function CashierDashboard({drinks} : {drinks: DrinkDetails[]}) {
 			pushDrinkConnectorToDB(orderDrink, orderId);
 		}
 		pushOrderToDB(orderId, customerName);
-		// TODO: Replace cost, tip, and employeeID with the appropriate values.
-		pushTransactionToDB(orderId, customerName, 0, 0, 0);
+		// TODO: Replace tip, and employeeID with the appropriate values.
+		pushTransactionToDB(orderId, customerName, currCost, 0, 0);
+
+		setCurrCost(0);
+		setCurrDrinks([]);
 
 		console.log("Checked out!");
 	}
-	
-	const [drawerOpen, setDrawerOpen] = useState(false);
-
-	const [checkoutDrawerOpen, setCheckoutDrawerOpen] = useState(false);
-
-	const [drinkDetails, setDrinkDetails] = useState<DrinkDetails>();
-	const [drinkName, setDrinkName] = useState("");
-	const [drinkId, setDrinkId] = useState(-1);
-
-	const [currDrinkToppings, setCurrDrinkToppings] = useState<{[key: string]: boolean}>({});
-
-	const [currDrinks, setCurrDrinks] = useState<OrderDrink[]>([])
 
 	return (
 		<div className="flex flex-row w-full shrink h-full overflow-y-auto">
@@ -231,7 +239,7 @@ export default function CashierDashboard({drinks} : {drinks: DrinkDetails[]}) {
 				<DrawerContent>
 					<DrawerHeader>
 						<DrawerTitle>{drinkDetails?.displayName}</DrawerTitle>
-						<VisuallyHidden><DrawerDescription>{`Ordering drink ${drinkName}`}</DrawerDescription></VisuallyHidden>
+						<DrawerDescription>{(drinkDetails?.cost ?? 0).toFixed(2)}</DrawerDescription>
 					</DrawerHeader>
 					<div className="grid grid-cols-4 gap-4 px-4">
 						{
@@ -267,6 +275,7 @@ export default function CashierDashboard({drinks} : {drinks: DrinkDetails[]}) {
 								setCurrDrinks(newDrinks);
 								console.log(currDrinkToppings);
 								setCurrDrinkToppings({});
+								setCurrCost(currCost + (drinkDetails?.cost ?? 0));
 								setDrawerOpen(false);
 							}}
 						>
@@ -342,18 +351,16 @@ export default function CashierDashboard({drinks} : {drinks: DrinkDetails[]}) {
 			<div className="grid grid-cols-4 px-4 py-4 gap-4 grow overflow-y-auto">
 				{
 					drinks.map((item, index) => (
-						<AspectRatio key={index}>
-							<Button className="aspect-square h-full w-full whitespace-normal" key={index}
-							        onClick={() => {
-								        setDrinkDetails(item);
-								        setDrawerOpen(true);
-								        setDrinkName(item.displayName);
-								        setDrinkId(item.drinkId);
-							        }}
-							>
-								{item.displayName}
-							</Button>
-						</AspectRatio>
+						<Button className="aspect-square h-full w-full whitespace-normal" key={index}
+						        onClick={() => {
+							        setDrinkDetails(item);
+							        setDrawerOpen(true);
+							        setDrinkName(item.displayName);
+							        setDrinkId(item.drinkId);
+						        }}
+						>
+							{item.displayName}
+						</Button>
 					))
 				}
 			</div>
@@ -364,6 +371,7 @@ export default function CashierDashboard({drinks} : {drinks: DrinkDetails[]}) {
 							<p>{item.displayName}</p>
 							<Button size="icon" variant="destructive" className="ml-auto"
 							        onClick={() => {
+										setCurrCost(currCost - item.cost);
 								        let newDrinks = currDrinks.toSpliced(index, 1);
 								        console.log(newDrinks);
 								        setCurrDrinks(newDrinks);
@@ -374,6 +382,9 @@ export default function CashierDashboard({drinks} : {drinks: DrinkDetails[]}) {
 						</Item>
 					))
 				}
+				<Item variant="outline" className="mt-auto">
+					${currCost.toFixed(2)}
+				</Item>
 			</div>
 		</div>
 	);
