@@ -29,6 +29,7 @@ import {Controller, useForm} from "react-hook-form";
 
 import * as z from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
+import {Spinner} from "@/components/ui/spinner";
 
 export interface DrinkDetails {
 	displayName: string,
@@ -74,7 +75,7 @@ const checkoutFormSchema = z.object({
 		.max(64, "Customer name must not exceed 64 characters."),
 })
 
-function pushDrinkConnectorToDB(drink: OrderDrink, orderId: string) {
+async function pushDrinkConnectorToDB(drink: OrderDrink, orderId: string): Promise<boolean> {
 	let connector: {[key: string]: any} = {
 		id: v4(),
 		orderid: orderId,
@@ -87,8 +88,8 @@ function pushDrinkConnectorToDB(drink: OrderDrink, orderId: string) {
 		}
 	}
 
-	fetch(
-		"http://localhost:3000/api/data?table=order_menu_item_connector",
+	const result = await fetch(
+		"/api/data?table=order_menu_item_connector",
 		{
 			method: "POST",
 			body: JSON.stringify(connector),
@@ -96,19 +97,17 @@ function pushDrinkConnectorToDB(drink: OrderDrink, orderId: string) {
 				"Content-Type": "application/json"
 			}
 		}
-	)
-		.then(
-			(response) => {
-				if (!response.ok) {
-					console.log(`Failed to push connector for drink ${drink.displayName} to database.`);
-					console.log(response);
-				}
-			},
-			(error) => {console.log(error);},
-		);
+	);
+	if (result.ok) {
+		return true;
+	} else {
+		console.log("Received incorrect response when pushing drink connector.");
+		console.log(result);
+		return false;
+	}
 }
 
-function pushOrderToDB(orderId: string, customerName: string) {
+async function pushOrderToDB(orderId: string, customerName: string) {
 	let order: {[key: string]: any} = {
 		id: orderId,
 		name: customerName,
@@ -116,7 +115,7 @@ function pushOrderToDB(orderId: string, customerName: string) {
 	};
 
 	fetch(
-		"http://localhost:3000/api/data?table=orders",
+		"/api/data?table=orders",
 		{
 			method: "POST",
 			body: JSON.stringify(order),
@@ -136,7 +135,7 @@ function pushOrderToDB(orderId: string, customerName: string) {
 		);
 }
 
-function pushTransactionToDB(orderId: string, customerName: string, cost: number, tip: number, employeeId: number) {
+async function pushTransactionToDB(orderId: string, customerName: string, cost: number, tip: number, employeeId: number) {
 	// TODO: Date acts a bit strangely, uses a +5 timezone, need to fix
 	let transaction: {[key: string]: any} = {
 		id: v4(),
@@ -149,7 +148,7 @@ function pushTransactionToDB(orderId: string, customerName: string, cost: number
 	};
 
 	fetch(
-		"http://localhost:3000/api/data?table=transactions",
+		"/api/data?table=transactions",
 		{
 			method: "POST",
 			body: JSON.stringify(transaction),
@@ -210,8 +209,32 @@ export default function CashierDashboard({drinks} : {drinks: DrinkDetails[]}) {
 
 	const [currCost, setCurrCost] = useState<number>(0.00);
 
+	const [isCheckoutLoading, setCheckoutLoading] = useState(false);
+
 
 	function onCheckoutFormSubmit(data: z.infer<typeof checkoutFormSchema>) {
+		setCheckoutLoading(true);
+
+		let drinksSubmitted: boolean[] = Array(currDrinks.length).fill(false);
+		let orderSubmitted = false;
+		let transactionSubmitted = false;
+
+		function handlePush() {
+			for (const drink in drinksSubmitted) {
+				if (!drinksSubmitted[drink]) return false;
+			}
+			if (!(orderSubmitted && transactionSubmitted)) return false;
+
+			console.log("All data pushed to DB.");
+
+			setCurrCost(0);
+			setCurrDrinks([]);
+
+			console.log("Checked out!");
+			setCheckoutLoading(false);
+			setCheckoutDrawerOpen(false);
+		}
+
 		console.log("checkout submitted");
 		const customerName = data.customerName;
 		console.log(customerName);
@@ -220,16 +243,14 @@ export default function CashierDashboard({drinks} : {drinks: DrinkDetails[]}) {
 		console.log(`OrderID: ${orderId}`);
 		for (const orderDrinkString in currDrinks) {
 			const orderDrink = currDrinks[orderDrinkString];
-			pushDrinkConnectorToDB(orderDrink, orderId);
+			pushDrinkConnectorToDB(orderDrink, orderId).then((result) => {
+				drinksSubmitted[orderDrinkString] = true;
+				handlePush();
+			});
 		}
-		pushOrderToDB(orderId, customerName);
+		pushOrderToDB(orderId, customerName).then((result) => {orderSubmitted = true; handlePush()});
 		// TODO: Replace tip, and employeeID with the appropriate values.
-		pushTransactionToDB(orderId, customerName, currCost, 0, 0);
-
-		setCurrCost(0);
-		setCurrDrinks([]);
-
-		console.log("Checked out!");
+		pushTransactionToDB(orderId, customerName, currCost, 0, 0).then((result) => {transactionSubmitted = true; handlePush()});
 	}
 
 	return (
@@ -331,7 +352,9 @@ export default function CashierDashboard({drinks} : {drinks: DrinkDetails[]}) {
 							size="lg"
 							type="submit"
 							form="checkout-form"
+							disabled={isCheckoutLoading}
 						>
+							{isCheckoutLoading && <Spinner data-icon="inline-end"/>}
 							Checkout
 						</Button>
 						<DrawerClose asChild>
