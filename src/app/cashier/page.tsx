@@ -1,13 +1,64 @@
 import CashierDashboard, {DrinkDetails} from "@/app/cashier/dashboard";
 import dotenv from "dotenv";
 import path from "path";
+import pg from "pg";
+
+const { Pool } = pg;
+
+const pool = new Pool({
+	host: process.env.DB_HOST,
+	user: process.env.DB_USER,
+	password: process.env.DB_PASSWORD,
+	database: process.env.DB_NAME,
+	port: Number(process.env.DB_PORT || 5432),
+	ssl: {
+		rejectUnauthorized: false,
+	},
+});
+
+const allowedTables = new Set([
+	'incoming_shipments',
+	'inventory',
+	'menu_items',
+	'menu_items_inventory_connector',
+	'order_menu_item_connector',
+	'orders',
+	'team_members',
+	'transactions',
+	'zreport',
+]);
+
+async function GET(request: { url: string }) {
+	const { searchParams } = new URL(request.url);
+	const table = searchParams.get('table') || 'inventory';
+
+	if (!allowedTables.has(table)) {
+		return Response.json({ error: 'Invalid table name' }, { status: 400 });
+	}
+
+	try {
+		const result = await pool.query(`SELECT * FROM ${table} LIMIT 50`);
+		return Response.json(result.rows);
+	} catch (error: any) {
+		console.error('DB ERROR:', error);
+		return Response.json(
+			{
+				error: error.message,
+				code: error.code || null,
+				detail: error.detail || null,
+			},
+			{ status: 500 }
+		);
+	}
+}
 
 dotenv.config({ path: path.join(process.cwd(), '.env') });
 
 export default async function CashierPage() {
 	// Wraps the client dashboard in a server component to allow us to provide it queried data
 
-	const drinksResponse = await fetch("csce331-project3.blakeleynicholson.com" + "/api/data?table=menu_items");
+	// TODO: this is bad but works for a demo, pull query logic into a util function and call here
+	const drinksResponse = await GET({url: "https://localhost:3000/api/data?table=menu_items"});
 	const drinksResponseJson = await drinksResponse.json();
 
 	let drinksList:DrinkDetails[] = [];
