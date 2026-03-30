@@ -28,7 +28,7 @@ const pool = new Pool({
 
 export async function GET() {
   try {
-    const result = await pool.query("SELECT * FROM menu_items");
+    const result = await pool.query("SELECT * FROM team_members");
     return Response.json(result.rows);
   } catch (error: any){
     console.error('DB ERROR:', error.message);
@@ -36,11 +36,11 @@ export async function GET() {
   }
 }
 
-async function getItemCostById(id: number): Promise<number | null> {
+async function getItemCostById(number: number): Promise<number | null> {
   try {
     const result = await pool.query(
-      'SELECT cost FROM menu_items WHERE id = $1',
-      [id]
+      'SELECT cost FROM menu_items WHERE number = $1',
+      [number]
     );
 
     if (result.rows.length === 0) {
