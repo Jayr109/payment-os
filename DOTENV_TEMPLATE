@@ -1,0 +1,10 @@
+# Fill out the entries with the corresponding values
+# ROOT_PATH should be the url of the root of the website for the current host
+# So, for development, it should be "http://localhost:3000"
+# For deployment, it should be the webpage's URL
+
+DB_HOST=<DB host url>
+DB_USER=<DB username>
+DB_PASSWORD=<DB password>
+DB_NAME=<DB name>
+ROOT_PATH="http://localhost:3000"
