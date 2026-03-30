@@ -62,7 +62,7 @@ export async function GET(request: { url: string | URL; }) {
   }
 }
 
-export async function POST(request) {
+export async function POST(request: { url: string | URL; json: () => any; }) {
   const { searchParams } = new URL(request.url);
   const table = searchParams.get('table');
 
@@ -92,7 +92,7 @@ export async function POST(request) {
     const result = await pool.query(query, values);
 
     return Response.json(result.rows[0], { status: 201 });
-  } catch (error) {
+  } catch (error: any) {
     console.error('DB INSERT ERROR:', error);
     return Response.json(
       {
