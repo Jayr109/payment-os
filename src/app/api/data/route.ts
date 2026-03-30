@@ -4,7 +4,7 @@ import path from 'path';
 
 export const runtime = 'nodejs';
 
-dotenv.config({ path: path.join(process.cwd(), 'db_cred.env') });
+dotenv.config({ path: path.join(process.cwd(), '.env') });
 
 console.log({
   DB_HOST: process.env.DB_HOST,
@@ -51,6 +51,49 @@ export async function GET(request) {
     return Response.json(result.rows);
   } catch (error) {
     console.error('DB ERROR:', error);
+    return Response.json(
+      {
+        error: error.message,
+        code: error.code || null,
+        detail: error.detail || null,
+      },
+      { status: 500 }
+    );
+  }
+}
+
+export async function POST(request) {
+  const { searchParams } = new URL(request.url);
+  const table = searchParams.get('table');
+
+  if (!table || !allowedTables.has(table)) {
+    return Response.json({ error: 'Invalid or missing table name' }, { status: 400 });
+  }
+
+  try {
+    const body = await request.json();
+
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return Response.json({ error: 'Request body must be a JSON object' }, { status: 400 });
+    }
+
+    const columns = Object.keys(body);
+    const values = Object.values(body);
+
+    if (columns.length === 0) {
+      return Response.json({ error: 'No fields provided' }, { status: 400 });
+    }
+
+    // Build a parameterized query: INSERT INTO table (col1, col2) VALUES ($1, $2) RETURNING *
+    const columnList = columns.map((c) => `"${c}"`).join(', ');
+    const paramList = columns.map((_, i) => `$${i + 1}`).join(', ');
+
+    const query = `INSERT INTO ${table} (${columnList}) VALUES (${paramList}) RETURNING *`;
+    const result = await pool.query(query, values);
+
+    return Response.json(result.rows[0], { status: 201 });
+  } catch (error) {
+    console.error('DB INSERT ERROR:', error);
     return Response.json(
       {
         error: error.message,
