@@ -1,4 +1,7 @@
 import CashierDashboard, {DrinkDetails} from "@/app/cashier/dashboard";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/app/api/auth/[...nextauth]/route";
+import { redirect } from "next/navigation";
 import dotenv from "dotenv";
 import path from "path";
 import pg from "pg";
@@ -55,6 +58,11 @@ async function GET(request: { url: string }) {
 dotenv.config({ path: path.join(process.cwd(), '.env') });
 
 export default async function CashierPage() {
+	const session = await getServerSession(authOptions);
+	if (!session) {
+		redirect("/login?callbackUrl=/cashier");
+	}
+
 	// Wraps the client dashboard in a server component to allow us to provide it queried data
 
 	// TODO: this is bad but works for a demo, pull query logic into a util function and call here
