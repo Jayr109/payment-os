@@ -7,7 +7,7 @@ import {
 	SidebarGroup, SidebarGroupLabel,
 	SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem,
 } from "@/components/ui/sidebar"
-import {Avatar, AvatarFallback} from "@/components/ui/avatar";
+import {Avatar, AvatarFallback, AvatarImage} from "@/components/ui/avatar";
 import { LogOutIcon, ScrollTextIcon } from "lucide-react";
 import Link from "next/link";
 import { useSession, signOut } from "next-auth/react";
@@ -16,6 +16,7 @@ export function ManagerSidebar({...props}: React.ComponentProps<typeof Sidebar>)
 	const { data: session } = useSession();
 	const name = session?.user?.name ?? "Manager";
 	const email = session?.user?.email ?? "";
+	const image = session?.user?.image ?? undefined;
 	const initials = name.split(" ").map((n: string) => n[0]).join("").slice(0, 2).toUpperCase();
 
 	return (
@@ -79,6 +80,7 @@ export function ManagerSidebar({...props}: React.ComponentProps<typeof Sidebar>)
 				<SidebarMenu>
 					<SidebarMenuItem className="flex flex-row gap-2 items-center">
 						<Avatar className="size-8">
+							<AvatarImage src={image} alt={name} />
 							<AvatarFallback className="size-8">{initials}</AvatarFallback>
 						</Avatar>
 						<div className="grid flex-1 text-left text-sm leading-tight">
