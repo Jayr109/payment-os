@@ -20,13 +20,14 @@ const pool = new Pool({
 });
 
 const allowedTables = new Set([
+	'employees',
 	'incoming_shipments',
 	'inventory',
+	'inventory_usage',
 	'menu_items',
 	'menu_items_inventory_connector',
 	'order_menu_item_connector',
 	'orders',
-	'employees',
 	'transactions',
 	'zreport',
 ]);

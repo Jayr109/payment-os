@@ -1,6 +1,7 @@
 import {Button} from "@/components/ui/button";
 import Link from "next/link";
 
+// TODO: implement proper middleware here maybe?
 export default function Home() {
 	return (
 		<div className="flex flex-col flex-1 items-center justify-center font-sans bg-zinc-50 dark:bg-black">
