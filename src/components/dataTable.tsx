@@ -15,26 +15,53 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table"
+import {useState} from "react";
+import {Button} from "@/components/ui/button";
+
+export interface DataTableMeta {
+	deleteRowFromState: (rowIndex: number) => void;
+}
 
 interface DataTableProps<TData, TValue> {
-	columns: ColumnDef<TData, TValue>[]
-	data: TData[]
+	columns: ColumnDef<TData, TValue>[],
+	data: TData[],
+}
+
+async function deleteRow(menuItemId: number) {
+	return fetch("/api/menuitems/delete", {
+		method: "POST",
+		body: JSON.stringify({
+			tableName: "menu_items",
+			conditionCol: "id",
+			conditionVal: menuItemId.toString(),
+		}),
+		headers: {
+			"Content-Type": "application/json",
+		}
+	});
 }
 
 export default function DataTable<TData, TValue>({
-	                                         columns,
-	                                         data,
-                                         }: DataTableProps<TData, TValue>) {
+	columns,
+	data,
+}: DataTableProps<TData, TValue>) {
+	const [stateData, setData] = useState(data);
+
 	const table = useReactTable({
-		data,
-		columns,
+		data: stateData,
+		columns: columns,
 		getCoreRowModel: getCoreRowModel(),
-	})
+		meta: {
+			deleteRowFromState: (index: number) => {
+				setData(data.toSpliced(index, 1));
+			}
+		}
+	});
 
 	return (
 		<div className="overflow-hidden rounded-md border">
 			<Table>
-				<TableHeader>
+				<TableHeader className="bg-muted">
 					{table.getHeaderGroups().map((headerGroup) => (
 						<TableRow key={headerGroup.id}>
 							{headerGroup.headers.map((header) => {

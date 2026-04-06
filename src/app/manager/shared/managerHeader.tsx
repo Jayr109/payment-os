@@ -17,7 +17,7 @@ export default function ManagerHeader({breadcrumbs}: {breadcrumbs: React.ReactNo
 	} = useSidebar();
 
 	return (
-		<header className="flex flex-row border-b w-full py-4 px-4 gap-4 items-center">
+		<header className={"flex flex-row border-b w-full py-4 px-4 gap-4 items-center"}>
 			<Button size="icon-lg" variant="secondary" onClick={() => {toggleSidebar();}}>
 				<PanelLeftIcon/>
 			</Button>

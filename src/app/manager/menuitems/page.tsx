@@ -1,11 +1,12 @@
 import ManagerHeader from "@/app/manager/shared/managerHeader";
 import {Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbSeparator} from "@/components/ui/breadcrumb";
 
-import { columns, MenuItem } from "@/app/manager/restaurant/menuitems/columns";
-import DataTable from "@/components/ui/dataTable";
+import { columns, MenuItem } from "@/app/manager/menuitems/columns";
+import DataTable from "@/components/dataTable";
 import pg from "pg";
 import dotenv from "dotenv";
 import path from "path";
+import {deleteFromTable} from "@/utils/db/delete";
 
 const { Pool } = pg;
 
@@ -32,7 +33,7 @@ const allowedTables = new Set([
 	'zreport',
 ]);
 
-async function GET(request: { url: string }) {
+async function TEMPGET(request: { url: string }) {
 	const { searchParams } = new URL(request.url);
 	const table = searchParams.get('table') || 'inventory';
 
@@ -59,16 +60,20 @@ async function GET(request: { url: string }) {
 dotenv.config({ path: path.join(process.cwd(), '.env') });
 
 async function getMenuItems(): Promise<MenuItem[]> {
-	const drinksResponse = await GET({url: "https://localhost:3000/api/data?table=menu_items"});
+	const drinksResponse = await TEMPGET({url: "https://localhost:3000/api/data?table=menu_items"});
 	const drinksResponseJson = drinksResponse.json();
 	return drinksResponseJson;
+}
+
+function deleteMenuItem(menuItem: MenuItem) {
+	deleteFromTable("menu_items", "id", menuItem.id.toString());
 }
 
 export default async function MenuItemsPage() {
 	const menuItems = await getMenuItems();
 
 	return (
-		<main className="flex flex-col w-full">
+		<main className={"flex flex-col w-full"}>
 			<ManagerHeader breadcrumbs={
 				<Breadcrumb>
 					<BreadcrumbList>
@@ -83,15 +88,18 @@ export default async function MenuItemsPage() {
 						</BreadcrumbItem>
 						<BreadcrumbSeparator/>
 						<BreadcrumbItem>
-							<BreadcrumbLink href="/manager/restaurant/menuitems" className="align-center">
+							<BreadcrumbLink href="/manager/menuitems" className="align-center">
 								Menu Items
 							</BreadcrumbLink>
 						</BreadcrumbItem>
 					</BreadcrumbList>
 				</Breadcrumb>
 			}/>
-			<div className="container py-10">
+			<div className="shrink-0 max-h-128 mx-4 my-4 rounded-lg border overflow-auto">
 				<DataTable columns={columns} data={menuItems}/>
+			</div>
+			<div className="">
+				test
 			</div>
 		</main>
 	)

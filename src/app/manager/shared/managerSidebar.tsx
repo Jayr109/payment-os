@@ -27,11 +27,11 @@ export function ManagerSidebar({...props}: React.ComponentProps<typeof Sidebar>)
 					<SidebarGroupLabel>Restaurant</SidebarGroupLabel>
 					<SidebarMenu>
 						<SidebarMenuItem>
-							<SidebarMenuButton>
-								<Link href="/manager/restaurant/menuitems">Menu Items</Link>
+							<SidebarMenuButton asChild>
+								<Link href="/manager/menuitems">Menu Items</Link>
 							</SidebarMenuButton>
-							<SidebarMenuButton>
-								<span>Inventory</span>
+							<SidebarMenuButton asChild>
+								<Link href="/manager/inventory">Inventory</Link>
 							</SidebarMenuButton>
 						</SidebarMenuItem>
 					</SidebarMenu>
@@ -40,8 +40,8 @@ export function ManagerSidebar({...props}: React.ComponentProps<typeof Sidebar>)
 					<SidebarGroupLabel>Personnel</SidebarGroupLabel>
 					<SidebarMenu>
 						<SidebarMenuItem>
-							<SidebarMenuButton>
-								Employees
+							<SidebarMenuButton asChild>
+								<Link href="/manager/employees">Employees</Link>
 							</SidebarMenuButton>
 						</SidebarMenuItem>
 					</SidebarMenu>
