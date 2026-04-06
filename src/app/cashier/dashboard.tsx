@@ -214,6 +214,15 @@ export default function CashierDashboard({drinks} : {drinks: DrinkDetails[]}) {
 				pushTransactionToDB(orderId, customerName, currCost, 0, 0),
 				...currDrinks.map((drink) => pushDrinkConnectorToDB(drink, orderId)),
 			]);
+
+			// Log inventory usage for the product usage report
+			const menuItemIds = currDrinks.map((d) => d.drinkId);
+			await fetch("/api/inventory-usage", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ menuItemIds }),
+			});
+
 			setCurrCost(0);
 			setCurrDrinks([]);
 			setCheckoutDrawerOpen(false);
