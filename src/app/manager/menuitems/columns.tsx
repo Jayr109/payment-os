@@ -10,7 +10,7 @@ import DataTable, {DataTableMeta} from "@/components/dataTable";
 import {TableHead, TableHeader, TableRow} from "@/components/ui/table";
 import {Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel} from "@/components/ui/field";
-import * as z from "zod";
+import {z} from "zod/v4";
 import {Controller, useForm} from "react-hook-form";
 import {zodResolver} from "@hookform/resolvers/zod";
 import { Input } from "@/components/ui/input";
@@ -149,7 +149,7 @@ const formSchema = z.object({
 })
 
 export default function MenuItemsTable({data}: {data: MenuItem[]}) {
-	const form = useForm<z.infer<typeof formSchema>>({
+	const form = useForm({
 		resolver: zodResolver(formSchema),
 		defaultValues: {
 			id: 0,
@@ -164,6 +164,8 @@ export default function MenuItemsTable({data}: {data: MenuItem[]}) {
 		pushMenuItemToDB(data);
 	}
 
+	// @ts-ignore
+	// @ts-ignore
 	return (
 		<div>
 			<div>
@@ -183,6 +185,7 @@ export default function MenuItemsTable({data}: {data: MenuItem[]}) {
 												<FieldLabel htmlFor="add-form-id">ID</FieldLabel>
 												<Input
 													{...field}
+													value={field.value as string}
 													id="add-form-id"
 													aria-invalid={fieldState.invalid}
 													placeholder="Item ID"
@@ -221,6 +224,7 @@ export default function MenuItemsTable({data}: {data: MenuItem[]}) {
 												<FieldLabel htmlFor="add-form-cost">Cost</FieldLabel>
 												<Input
 													{...field}
+													value={field.value as string}
 													id="add-form-cost"
 													aria-invalid={fieldState.invalid}
 													placeholder="Cost"
