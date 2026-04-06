@@ -318,14 +318,30 @@ export default function CashierDashboard({drinks} : {drinks: DrinkDetails[]}) {
 							)}
 						/>
 					</form>
-					<div className="flex flex-col gap-2">
-						{
-							currDrinks.map((drink, index) => (
-								<Item variant="outline" key={index}>
-									{drink.displayName}
+					<div className="flex flex-col gap-2 overflow-y-auto max-h-64">
+						{currDrinks.map((drink, index) => {
+							const selectedToppings = Object.entries(drink.toppings)
+								.filter(([, selected]) => selected)
+								.map(([id]) => drinkToppings.find(t => t.toppingId === id)?.displayName)
+								.filter(Boolean);
+							return (
+								<Item variant="outline" key={index} className="flex flex-row items-start justify-between gap-2">
+									<div className="flex flex-col gap-0.5">
+										<span className="font-medium">{drink.displayName}</span>
+										{selectedToppings.length > 0 && (
+											<span className="text-xs text-muted-foreground">{selectedToppings.join(", ")}</span>
+										)}
+									</div>
+									<span className="text-sm font-medium shrink-0">${drink.cost.toFixed(2)}</span>
 								</Item>
-							))
-						}
+							);
+						})}
+						{currDrinks.length > 0 && (
+							<div className="flex justify-between px-2 pt-1 border-t font-semibold">
+								<span>Total</span>
+								<span>${currCost.toFixed(2)}</span>
+							</div>
+						)}
 					</div>
 					<DrawerFooter>
 						<Button
