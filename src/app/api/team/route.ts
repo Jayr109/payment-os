@@ -28,29 +28,11 @@ const pool = new Pool({
 
 export async function GET() {
   try {
-    const result = await pool.query("SELECT * FROM team_members");
+    const result = await pool.query("SELECT * FROM employees");
     return Response.json(result.rows);
   } catch (error: any){
     console.error('DB ERROR:', error.message);
     return Response.json({ error: error.message }, { status: 500 });
-  }
-}
-
-async function getItemCostById(number: number): Promise<number | null> {
-  try {
-    const result = await pool.query(
-      'SELECT cost FROM menu_items WHERE number = $1',
-      [number]
-    );
-
-    if (result.rows.length === 0) {
-      return null;
-    }
-
-    return result.rows[0].cost;
-  } catch (error: any) {
-    console.error('DB ERROR:', error.message);
-    throw error;
   }
 }
 
@@ -70,8 +52,8 @@ export async function DELETE(request: Request) {
 
   try {
     const result = await pool.query(
-      'DELETE FROM team_members WHERE name = $1', // team_members added as a placeholder for other tables 
-      [id]                                        
+      'DELETE FROM employees WHERE uid = $1',
+      [id]
     );
 
     if (result.rowCount === 0) {

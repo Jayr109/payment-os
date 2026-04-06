@@ -26,7 +26,7 @@ const allowedTables = new Set([
 	'menu_items_inventory_connector',
 	'order_menu_item_connector',
 	'orders',
-	'team_members',
+	'employees',
 	'transactions',
 	'zreport',
 ]);
