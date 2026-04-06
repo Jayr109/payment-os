@@ -92,7 +92,7 @@ export default async function MenuItemsPage() {
 					</BreadcrumbList>
 				</Breadcrumb>
 			}/>
-			<div className="shrink-0 max-h-128 mx-4 my-4 rounded-lg border overflow-auto">
+			<div className="shrink-0 max-h-128 mx-4 my-4 overflow-auto">
 				<DataTable columns={columns} data={menuItems}/>
 			</div>
 			<div className="">

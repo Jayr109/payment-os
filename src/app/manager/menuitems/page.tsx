@@ -1,7 +1,7 @@
 import ManagerHeader from "@/app/manager/shared/managerHeader";
 import {Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbSeparator} from "@/components/ui/breadcrumb";
 
-import { columns, MenuItem } from "@/app/manager/menuitems/columns";
+import MenuItemsTable, { columns, MenuItem } from "@/app/manager/menuitems/columns";
 import DataTable from "@/components/dataTable";
 import pg from "pg";
 import dotenv from "dotenv";
@@ -95,10 +95,10 @@ export default async function MenuItemsPage() {
 					</BreadcrumbList>
 				</Breadcrumb>
 			}/>
-			<div className="shrink-0 max-h-128 mx-4 my-4 rounded-lg border overflow-auto">
-				<DataTable columns={columns} data={menuItems}/>
+			<div className="mx-4 my-4">
+				<MenuItemsTable data={menuItems}/>
 			</div>
-			<div className="">
+			<div className="shrink-0 h-128">
 				test
 			</div>
 		</main>

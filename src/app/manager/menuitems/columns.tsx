@@ -1,6 +1,21 @@
 "use client"
 
 import {updateTable} from "@/utils/db/updateTable";
+import { Checkbox } from "@/components/ui/checkbox";
+import {ColumnDef, flexRender} from "@tanstack/react-table";
+import { useState } from "react";
+import {Button} from "@/components/ui/button";
+import {DeleteIcon} from "lucide-react";
+import DataTable, {DataTableMeta} from "@/components/dataTable";
+import {TableHead, TableHeader, TableRow} from "@/components/ui/table";
+import {Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel} from "@/components/ui/field";
+import * as z from "zod";
+import {Controller, useForm} from "react-hook-form";
+import {zodResolver} from "@hookform/resolvers/zod";
+import { Input } from "@/components/ui/input";
+import {Switch} from "@/components/ui/switch";
+import { Separator } from "@/components/ui/separator";
 
 export async function setMenuItemActive(menuItemId: number, active: boolean) {
 	return fetch("/api/temp", {
@@ -31,13 +46,6 @@ async function deleteMenuItem(menuItemId: number) {
 		}
 	});
 }
-
-import { Checkbox } from "@/components/ui/checkbox";
-import { ColumnDef } from "@tanstack/react-table";
-import { useState } from "react";
-import {Button} from "@/components/ui/button";
-import {DeleteIcon} from "lucide-react";
-import {DataTableMeta} from "@/components/dataTable";
 
 export type MenuItem = {
 	id: number,
@@ -108,4 +116,161 @@ export const columns: ColumnDef<MenuItem>[] = [
 		}
 	},
 ];
+
+async function pushMenuItemToDB(data: any) {
+	const response = await fetch(
+		"/api/data?table=menu_items",
+		{
+			method: "POST",
+			body: JSON.stringify(data),
+			headers: {
+				"Content-Type": "application/json"
+			}
+		}
+	);
+	if (!response.ok) {
+		throw new Error("Failed to push order to database.");
+	}
+}
+
+const formSchema = z.object({
+	id: z.coerce
+		.number()
+		.int()
+		.positive(),
+	itemname: z
+		.string()
+		.min(2, "Item name must be at least 2 characters")
+		.max(64, "Item name must be at most 64 characters"),
+	cost: z.coerce
+		.number(),
+	active: z
+		.boolean()
+})
+
+export default function MenuItemsTable({data}: {data: MenuItem[]}) {
+	const form = useForm<z.infer<typeof formSchema>>({
+		resolver: zodResolver(formSchema),
+		defaultValues: {
+			id: 0,
+			itemname: "",
+			cost: 0,
+			active: false
+		}
+	});
+
+	function onAddSubmit(data: z.infer<typeof formSchema>) {
+		console.log(data);
+		pushMenuItemToDB(data);
+	}
+
+	return (
+		<div>
+			<div>
+				<Popover>
+					<PopoverTrigger asChild>
+						<Button>Add row</Button>
+					</PopoverTrigger>
+					<PopoverContent>
+						<div>
+							<form id="add-form" onSubmit={form.handleSubmit(onAddSubmit)} className="flex flex-col gap-4">
+								<FieldGroup>
+									<Controller
+										name="id"
+										control={form.control}
+										render={({field, fieldState}) => (
+											<Field data-invalid={fieldState.invalid}>
+												<FieldLabel htmlFor="add-form-id">ID</FieldLabel>
+												<Input
+													{...field}
+													id="add-form-id"
+													aria-invalid={fieldState.invalid}
+													placeholder="Item ID"
+													autoComplete="off"
+												/>
+												{fieldState.invalid && (
+													<FieldError errors={[fieldState.error]}/>
+												)}
+											</Field>
+										)}
+									/>
+									<Controller
+										name="itemname"
+										control={form.control}
+										render={({field, fieldState}) => (
+											<Field data-invalid={fieldState.invalid}>
+												<FieldLabel htmlFor="add-form-itemname">Item Name</FieldLabel>
+												<Input
+													{...field}
+													id="add-form-itemname"
+													aria-invalid={fieldState.invalid}
+													placeholder="Item Name"
+													autoComplete="off"
+												/>
+												{fieldState.invalid && (
+													<FieldError errors={[fieldState.error]}/>
+												)}
+											</Field>
+										)}
+									/>
+									<Controller
+										name="cost"
+										control={form.control}
+										render={({field, fieldState}) => (
+											<Field data-invalid={fieldState.invalid}>
+												<FieldLabel htmlFor="add-form-cost">Cost</FieldLabel>
+												<Input
+													{...field}
+													id="add-form-cost"
+													aria-invalid={fieldState.invalid}
+													placeholder="Cost"
+													autoComplete="off"
+												/>
+												{fieldState.invalid && (
+													<FieldError errors={[fieldState.error]}/>
+												)}
+											</Field>
+										)}
+									/>
+									<Controller
+										name="active"
+										control={form.control}
+										render={({field, fieldState}) => (
+											<Field data-invalid={fieldState.invalid} orientation="horizontal">
+												<FieldContent>
+													<FieldLabel htmlFor="add-form-active">Active</FieldLabel>
+													<FieldDescription>
+														Whether the item starts enabled
+													</FieldDescription>
+												</FieldContent>
+												<Switch
+													name={field.name}
+													checked={field.value}
+													onCheckedChange={field.onChange}
+													aria-invalid={fieldState.invalid}
+												/>
+												{fieldState.invalid && (
+													<FieldError errors={[fieldState.error]}/>
+												)}
+											</Field>
+										)}
+									/>
+								</FieldGroup>
+								<Separator/>
+								<FieldGroup>
+									<Field>
+										<Button type="submit">
+											Add Item
+										</Button>
+									</Field>
+								</FieldGroup>
+							</form>
+						</div>
+					</PopoverContent>
+				</Popover>
+			</div>
+			<DataTable columns={columns} data={data}/>
+		</div>
+	);
+}
 

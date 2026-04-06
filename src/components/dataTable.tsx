@@ -17,6 +17,10 @@ import {
 } from "@/components/ui/table"
 import {useState} from "react";
 import {Button} from "@/components/ui/button";
+import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
+import {Field, FieldGroup} from "@/components/ui/field";
+import {Input} from "@/components/ui/input";
+import {useForm} from "react-hook-form";
 
 export interface DataTableMeta {
 	deleteRowFromState: (rowIndex: number) => void;
@@ -27,24 +31,12 @@ interface DataTableProps<TData, TValue> {
 	data: TData[],
 }
 
-async function deleteRow(menuItemId: number) {
-	return fetch("/api/menuitems/delete", {
-		method: "POST",
-		body: JSON.stringify({
-			tableName: "menu_items",
-			conditionCol: "id",
-			conditionVal: menuItemId.toString(),
-		}),
-		headers: {
-			"Content-Type": "application/json",
-		}
-	});
-}
-
 export default function DataTable<TData, TValue>({
 	columns,
 	data,
 }: DataTableProps<TData, TValue>) {
+	const form = useForm();
+
 	const [stateData, setData] = useState(data);
 
 	const table = useReactTable({
@@ -59,7 +51,7 @@ export default function DataTable<TData, TValue>({
 	});
 
 	return (
-		<div className="overflow-hidden rounded-md border">
+		<div className="overflow-auto max-h-128 rounded-md border">
 			<Table>
 				<TableHeader className="bg-muted">
 					{table.getHeaderGroups().map((headerGroup) => (
