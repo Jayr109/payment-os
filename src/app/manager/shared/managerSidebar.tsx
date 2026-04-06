@@ -1,15 +1,23 @@
+"use client";
+
 import {
 	Sidebar,
 	SidebarContent,
 	SidebarFooter,
 	SidebarGroup, SidebarGroupLabel,
-	SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarRail,
+	SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem,
 } from "@/components/ui/sidebar"
 import {Avatar, AvatarFallback} from "@/components/ui/avatar";
 import { LogOutIcon, ScrollTextIcon } from "lucide-react";
 import Link from "next/link";
+import { useSession, signOut } from "next-auth/react";
 
 export function ManagerSidebar({...props}: React.ComponentProps<typeof Sidebar>) {
+	const { data: session } = useSession();
+	const name = session?.user?.name ?? "Manager";
+	const email = session?.user?.email ?? "";
+	const initials = name.split(" ").map((n: string) => n[0]).join("").slice(0, 2).toUpperCase();
+
 	return (
 		<Sidebar {...props}>
 			<SidebarHeader>
@@ -50,13 +58,18 @@ export function ManagerSidebar({...props}: React.ComponentProps<typeof Sidebar>)
 					<SidebarGroupLabel>Reports</SidebarGroupLabel>
 					<SidebarMenu>
 						<SidebarMenuItem>
-							<SidebarMenuButton>
-								X-Reports
+							<SidebarMenuButton asChild>
+								<Link href="/manager/xreport">X-Report</Link>
 							</SidebarMenuButton>
 						</SidebarMenuItem>
 						<SidebarMenuItem>
-							<SidebarMenuButton>
-								Z-Reports
+							<SidebarMenuButton asChild>
+								<Link href="/manager/zreport">Z-Report</Link>
+							</SidebarMenuButton>
+						</SidebarMenuItem>
+						<SidebarMenuItem>
+							<SidebarMenuButton asChild>
+								<Link href="/manager/productusage">Product Usage</Link>
 							</SidebarMenuButton>
 						</SidebarMenuItem>
 					</SidebarMenu>
@@ -64,23 +77,20 @@ export function ManagerSidebar({...props}: React.ComponentProps<typeof Sidebar>)
 			</SidebarContent>
 			<SidebarFooter>
 				<SidebarMenu>
-					<SidebarMenuItem className="flex flex-row gap-2">
+					<SidebarMenuItem className="flex flex-row gap-2 items-center">
 						<Avatar className="size-8">
-							<AvatarFallback className="size-8">MN</AvatarFallback>
+							<AvatarFallback className="size-8">{initials}</AvatarFallback>
 						</Avatar>
 						<div className="grid flex-1 text-left text-sm leading-tight">
-							<span className="truncate font-medium">User Name</span>
-							<span className="truncate text-xs text-muted-foreground">
-								email@email.com
-				            </span>
+							<span className="truncate font-medium">{name}</span>
+							<span className="truncate text-xs text-muted-foreground">{email}</span>
 						</div>
-						<SidebarMenuButton className="size-8">
+						<SidebarMenuButton className="size-8" onClick={() => signOut({ callbackUrl: "/" })}>
 							<LogOutIcon/>
 						</SidebarMenuButton>
 					</SidebarMenuItem>
 				</SidebarMenu>
 			</SidebarFooter>
-			{/*<SidebarRail/>*/}
 		</Sidebar>
 	)
 }

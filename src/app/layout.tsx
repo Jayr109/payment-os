@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 
 import { ThemeProvider } from "@/components/themeProvider";
 import {SidebarProvider} from "@/components/ui/sidebar";
+import NextAuthSessionProvider from "@/components/sessionProvider";
 
 const inter = Inter({subsets:['latin'],variable:'--font-sans'});
 
@@ -34,11 +35,13 @@ export default function RootLayout({
 						enableSystem
 						disableTransitionOnChange
 					>
-						<SidebarProvider
-							defaultOpen={true}
-						>
-							{children}
-						</SidebarProvider>
+						<NextAuthSessionProvider>
+							<SidebarProvider
+								defaultOpen={true}
+							>
+								{children}
+							</SidebarProvider>
+						</NextAuthSessionProvider>
 					</ThemeProvider>
 				</body>
 			</html>

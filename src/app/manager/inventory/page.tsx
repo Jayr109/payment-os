@@ -21,16 +21,16 @@ const pool = new Pool({
 });
 
 const allowedTables = new Set([
+	'employees',
 	'incoming_shipments',
 	'inventory',
+	'inventory_usage',
 	'menu_items',
 	'menu_items_inventory_connector',
 	'order_menu_item_connector',
 	'orders',
-	'team_members',
 	'transactions',
 	'zreport',
-	"employees",
 ]);
 
 async function TEMPGET(request: { url: string }) {
@@ -61,7 +61,7 @@ dotenv.config({ path: path.join(process.cwd(), '.env') });
 
 async function getEmployees(): Promise<InventoryItem[]> {
 	const drinksResponse = await TEMPGET({url: "https://localhost:3000/api/data?table=inventory"});
-	const drinksResponseJson = drinksResponse.json();
+	const drinksResponseJson = await drinksResponse.json();
 	return drinksResponseJson;
 }
 
