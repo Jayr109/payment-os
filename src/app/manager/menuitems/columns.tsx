@@ -100,6 +100,7 @@ export const columns: ColumnDef<MenuItem>[] = [
 						});
 					}}
 					size="icon"
+					variant="destructive"
 				>
 					<DeleteIcon />
 				</Button>
