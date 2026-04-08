@@ -1,30 +1,8 @@
-import pg from 'pg';
-import dotenv from 'dotenv';
-import path from 'path';
+import { pool } from '../db';
+import { PoolClient } from 'pg';
+import { insertOrder } from '../orders/route';
 
 export const runtime = 'nodejs';
-
-dotenv.config({ path: path.join(process.cwd(), 'db_cred.env') });
-
-console.log({
-  DB_HOST: process.env.DB_HOST,
-  DB_USER: process.env.DB_USER,
-  DB_NAME: process.env.DB_NAME,
-  passwordLoaded: !!process.env.DB_PASSWORD,
-});
-
-const { Pool } = pg;
-
-const pool = new Pool({
-  host: process.env.DB_HOST,
-  user: process.env.DB_USER,
-  password: process.env.DB_PASSWORD,
-  database: process.env.DB_NAME,
-  port: Number(process.env.DB_PORT || 5432),
-  ssl: {
-	rejectUnauthorized: false
-  }
-});
 
 // View
 
@@ -67,6 +45,54 @@ export async function viewTotalRevenue(uid: number): Promise<number | null> {
   }
 }
 
-export async function insertMItem(id: number, name: string, cost: number) {
-	
+export async function newTransaction(orderid: string, name: string, cost: number, tip: number, employeeid: string) {
+  const query = 'INSERT INTO transactions (id, orderid, name, date, cost, tip, employeeid) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *';
+  const id: string = crypto.randomUUID();
+  const date: Date = new Date();
+  try {
+    const result = await pool.query(query, [id, orderid, name, date, cost, tip, employeeid]);
+    console.log(`SUCCESS: Inserted inventory item '${id}'`);
+    return Response.json(result.rows[0]);
+  } catch (error: any) {
+    console.error(`FAILURE: Could not insert inventory item |--| ${error.message}`);
+    return Response.json({ error: error.message }, { status: 500 });
+  }
+}
+
+// Inserts a single transaction row and returns it
+export async function insertTransaction(o_id: string, name: string, date: Date, cost: number, tip: number, employeeid: string, client: PoolClient) {
+  const query = `
+    INSERT INTO transactions (id, orderid, name, date, cost, tip, employeeid)
+    VALUES ($1, $2, $3, $4, $5, $6, $7)
+    RETURNING *
+  `;
+  const t_id = crypto.randomUUID();
+  const result = await client.query(query, [t_id, o_id, name, date, cost, tip, employeeid]);
+  return result.rows[0];
+}
+
+// Atomically creates an order + transaction together
+export async function Checkout(name: string, cost: number, tip: number, employeeid: string) {
+  const client = await pool.connect();
+
+  try {
+    await client.query('BEGIN');
+
+    const date = new Date();
+    const order = await insertOrder(name, date, client);
+    const transaction = await insertTransaction(order.id, name, date, cost, tip, employeeid, client);
+
+    await client.query('COMMIT');
+
+    console.log(`SUCCESS: Added new transaction '${transaction.id}'`);
+    console.log(`SUCCESS: Added new pending order '${order.id}'`);
+
+    return Response.json({ transaction, order });
+  } catch (error: any) {
+    await client.query('ROLLBACK');
+    console.error(`FAILURE: Could not complete checkout |---| ${error.message}`);
+    return Response.json({ error: error.message }, { status: 500 });
+  } finally {
+    client.release();
+  }
 }

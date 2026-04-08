@@ -1,36 +1,13 @@
-import pg from 'pg';
-import dotenv from 'dotenv';
-import path from 'path';
+import { PoolClient } from "pg";
+import { pool } from '../db';
 
 export const runtime = 'nodejs';
-
-dotenv.config({ path: path.join(process.cwd(), 'db_cred.env') });
-
-console.log({
-  DB_HOST: process.env.DB_HOST,
-  DB_USER: process.env.DB_USER,
-  DB_NAME: process.env.DB_NAME,
-  passwordLoaded: !!process.env.DB_PASSWORD,
-});
-
-const { Pool } = pg;
-
-const pool = new Pool({
-  host: process.env.DB_HOST,
-  user: process.env.DB_USER,
-  password: process.env.DB_PASSWORD,
-  database: process.env.DB_NAME,
-  port: Number(process.env.DB_PORT || 5432),
-  ssl: {
-	rejectUnauthorized: false
-  }
-});
 
 // View
 
 export async function viewAllEmployees() {
   try {
-	const result = await pool.query("SELECT * FROM employees");
+	const result = await pool.query("SELECT * FROM orders");
 	return Response.json(result.rows);
   } catch (error: any){
 	console.error('DB ERROR:', error.message);
@@ -67,6 +44,17 @@ export async function viewTotalRevenue(uid: number): Promise<number | null> {
   }
 }
 
-export async function insertMItem(id: number, name: string, cost: number) {
-	
+// Checkout
+
+// Inserts a single order row and returns it
+export async function insertOrder(name: string, date: Date, client: PoolClient) {
+  const query = `
+    INSERT INTO orders (id, name, status, createdat)
+    VALUES ($1, $2, $3, $4)
+    RETURNING *
+  `;
+  const o_id = crypto.randomUUID();
+  const status = 'Pending';
+  const result = await client.query(query, [o_id, name, status, date]);
+  return result.rows[0];
 }
