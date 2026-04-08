@@ -170,11 +170,8 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 	// ── Wheel actions ───────────────────────────────────────────────────────
 
 	function openWheel() {
-		setHasSpun(false);
-		setWheelResult(null);
-		setRotation(0);
-		setDiscountPercent(0);
-		setHasFreeTopping(false);
+		// Do NOT reset hasSpun/wheelResult here — preserve the spin across
+		// back-button navigation. Full reset only happens in startNewOrder().
 		setWheelOpen(true);
 	}
 
@@ -291,7 +288,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 	// ── Render ──────────────────────────────────────────────────────────────
 
 	return (
-		<div className="flex flex-col h-full overflow-hidden">
+		<div className="flex flex-col h-full overflow-hidden bg-background">
 			{/* ── Name Entry Dialog ──────────────────────────────────────────────── */}
 			<Dialog open={nameDialogOpen} onOpenChange={() => {}}>
 				<DialogContent className="max-w-sm" showCloseButton={false}>
@@ -346,12 +343,12 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 			</header>
 
 			{/* Main area */}
-			<div className="flex flex-1 overflow-hidden">
+			<div className="flex flex-1 overflow-hidden bg-background">
 				{/* Menu grid */}
-				<main className="flex-1 overflow-y-auto p-6" aria-label="Menu">
-					<h2 className="text-2xl font-semibold text-blue-900 mb-4">Our Menu</h2>
+				<main className="flex-1 overflow-y-auto p-6 bg-background" aria-label="Menu">
+					<h2 className="text-2xl font-semibold text-foreground mb-4">Our Menu</h2>
 					{drinks.length === 0 ? (
-						<p className="text-center text-gray-500 text-xl mt-20">
+						<p className="text-center text-muted-foreground text-xl mt-20">
 							Menu is loading — please ask a team member for assistance.
 						</p>
 					) : (
@@ -361,13 +358,13 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 									key={drink.drinkId}
 									variant="outline"
 									onClick={() => openCustomizeFor(drink)}
-									className="h-auto min-h-24 flex flex-col items-start gap-1 p-6 border-2 border-blue-400 bg-white hover:bg-blue-50 text-left rounded-2xl focus:ring-4 focus:ring-blue-500 focus:ring-offset-2 whitespace-normal shadow-sm"
+									className="h-auto min-h-24 flex flex-col items-start gap-1 p-6 border-2 border-blue-400 bg-background hover:bg-muted text-left rounded-2xl focus:ring-4 focus:ring-blue-500 focus:ring-offset-2 whitespace-normal shadow-sm"
 									aria-label={`${drink.displayName}, $${drink.cost.toFixed(2)}, tap to customize and add to order`}
 								>
-									<span className="text-lg font-semibold text-gray-800 leading-tight">
+									<span className="text-lg font-semibold text-foreground leading-tight">
 										{drink.displayName}
 									</span>
-									<span className="text-blue-700 font-bold text-xl">
+									<span className="text-blue-700 dark:text-blue-400 font-bold text-xl">
 										${drink.cost.toFixed(2)}
 									</span>
 								</Button>
@@ -378,16 +375,16 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 
 				{/* Cart sidebar */}
 				<aside
-					className="w-80 bg-white border-l border-blue-200 flex flex-col shadow-inner shrink-0"
+					className="w-80 bg-background border-l border-border flex flex-col shadow-inner shrink-0"
 					aria-label="Your order"
 				>
-					<div className="px-5 py-4 border-b border-blue-100 bg-blue-900 shrink-0">
+					<div className="px-5 py-4 border-b border-border bg-blue-900 shrink-0">
 						<h2 className="text-xl font-bold text-white">Your Order</h2>
 					</div>
 
 					<div className="flex-1 overflow-y-auto px-4 py-3 flex flex-col gap-2">
 						{cart.length === 0 ? (
-							<p className="text-gray-400 text-center mt-8 text-base">
+							<p className="text-muted-foreground text-center mt-8 text-base">
 								No items yet — tap a drink to add it!
 							</p>
 						) : (
@@ -399,24 +396,24 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 								return (
 									<div
 										key={i}
-										className="flex items-start gap-2 bg-blue-50 border-2 border-blue-300 rounded-xl p-3"
+										className="flex items-start gap-2 bg-muted border-2 border-border rounded-xl p-3"
 									>
 										<div className="flex-1 min-w-0">
-											<div className="font-medium text-gray-900 text-sm leading-tight">
+											<div className="font-medium text-foreground text-sm leading-tight">
 												{item.displayName}
 											</div>
 											{toppingNames.length > 0 && (
-												<div className="text-xs text-gray-600 mt-0.5">
+												<div className="text-xs text-muted-foreground mt-0.5">
 													{toppingNames.join(", ")}
 												</div>
 											)}
-											<div className="text-blue-700 font-semibold text-sm mt-1">
+											<div className="text-blue-700 dark:text-blue-400 font-semibold text-sm mt-1">
 												${item.cost.toFixed(2)}
 											</div>
 										</div>
 										<button
 											onClick={() => removeFromCart(i)}
-											className="shrink-0 p-1 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-400"
+											className="shrink-0 p-1 rounded-lg text-muted-foreground hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950 focus:outline-none focus:ring-2 focus:ring-red-400"
 											aria-label={`Remove ${item.displayName} from order`}
 										>
 											<XIcon className="w-4 h-4" aria-hidden="true" />
@@ -428,21 +425,21 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 					</div>
 
 					{/* Cart footer */}
-					<div className="px-4 py-4 border-t border-blue-200 bg-blue-50 flex flex-col gap-3 shrink-0">
+					<div className="px-4 py-4 border-t border-border bg-muted flex flex-col gap-3 shrink-0">
 						{discountPercent > 0 && (
 							<div className="flex justify-between items-center text-sm">
-								<span className="text-gray-500 line-through">${cartTotal.toFixed(2)}</span>
-								<Badge className="bg-green-100 text-green-800 border border-green-300 px-2">
+								<span className="text-muted-foreground line-through">${cartTotal.toFixed(2)}</span>
+								<Badge className="bg-green-100 text-green-800 border border-green-300 dark:bg-green-900 dark:text-green-200 dark:border-green-700 px-2">
 									{Math.round(discountPercent * 100)}% off
 								</Badge>
 							</div>
 						)}
 						{hasFreeTopping && (
-							<Badge className="bg-violet-100 text-violet-800 border border-violet-300 text-center justify-center py-1">
+							<Badge className="bg-violet-100 text-violet-800 border border-violet-300 dark:bg-violet-900 dark:text-violet-200 dark:border-violet-700 text-center justify-center py-1">
 								Free topping applied!
 							</Badge>
 						)}
-						<div className="flex justify-between items-center font-bold text-lg text-blue-900">
+						<div className="flex justify-between items-center font-bold text-lg text-foreground">
 							<span>Total</span>
 							<span>${discountedTotal.toFixed(2)}</span>
 						</div>
@@ -610,7 +607,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 					</div>
 
 					{wheelResult && (
-						<div className="py-3 px-4 rounded-xl bg-blue-50 border border-blue-300 text-center text-base font-semibold text-blue-900">
+						<div className="py-3 px-4 rounded-xl bg-muted border border-border text-center text-base font-semibold text-foreground">
 							{wheelResult.freeTopping
 								? "Free topping — applied to your order!"
 								: wheelResult.discount > 0
@@ -673,7 +670,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 
 					{orderDone ? (
 						<div className="flex flex-col gap-4 py-4">
-							<p className="text-center text-base text-gray-700">
+							<p className="text-center text-base text-gray-400">
 								Order placed, please wait for your name to be called.
 							</p>
 							<Button
@@ -689,25 +686,25 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 							{/* Order summary */}
 							<div className="flex flex-col gap-1.5 max-h-48 overflow-y-auto">
 								{cart.map((item, i) => (
-									<div key={i} className="flex justify-between items-center text-sm border border-blue-300 rounded-lg px-3 py-2 bg-blue-950">
-										<span className="text-white font-medium">{item.displayName}</span>
-										<span className="font-bold text-blue-200 shrink-0 ml-2">${item.cost.toFixed(2)}</span>
+									<div key={i} className="flex justify-between items-center text-sm border border-border rounded-lg px-3 py-2 bg-muted">
+										<span className="text-foreground font-medium">{item.displayName}</span>
+										<span className="font-bold text-muted-foreground shrink-0 ml-2">${item.cost.toFixed(2)}</span>
 									</div>
 								))}
-								<div className="border-t border-blue-400 pt-2 mt-1 flex flex-col gap-1">
+								<div className="border-t border-border pt-2 mt-1 flex flex-col gap-1">
 									{discountPercent > 0 && (
-										<div className="flex justify-between text-sm text-green-400 font-medium">
+										<div className="flex justify-between text-sm text-green-600 dark:text-green-400 font-medium">
 											<span>Discount ({Math.round(discountPercent * 100)}% off)</span>
 											<span>-${(cartTotal - discountedTotal).toFixed(2)}</span>
 										</div>
 									)}
 									{hasFreeTopping && (
-										<div className="flex justify-between text-sm text-violet-300 font-medium">
+										<div className="flex justify-between text-sm text-violet-600 dark:text-violet-400 font-medium">
 											<span>Free Topping</span>
 											<span>Applied</span>
 										</div>
 									)}
-									<div className="flex justify-between font-bold text-base text-white mt-1">
+									<div className="flex justify-between font-bold text-base text-foreground mt-1">
 										<span>Total</span>
 										<span>${discountedTotal.toFixed(2)}</span>
 									</div>

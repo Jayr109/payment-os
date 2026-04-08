@@ -4,7 +4,7 @@ export default function CustomerLayout({
 	children: React.ReactNode;
 }) {
 	return (
-		<div className="h-screen flex flex-col overflow-hidden bg-white text-gray-900">
+		<div className="h-screen flex flex-col overflow-hidden bg-background text-foreground">
 			{children}
 		</div>
 	);
