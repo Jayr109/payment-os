@@ -15,7 +15,6 @@ export default function GoogleTranslate() {
       );
     };
 
-    // If the script has already fired the callback before we assigned it, call it now
     if (window.google?.translate?.TranslateElement) {
       window.googleTranslateElementInit();
     }
@@ -23,7 +22,7 @@ export default function GoogleTranslate() {
 
   return (
     <>
-      <div id="google_translate_element" />
+      <div id="google_translate_element" suppressHydrationWarning />
       <Script
         src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"
         strategy="afterInteractive"

@@ -21,17 +21,13 @@ export const metadata: Metadata = {
 	description: "POS system for a boba shop.",
 };
 
-export default function RootLayout({
-	                                   children,
-                                   }: Readonly<{
-	children: React.ReactNode;
-}>) {
+export default function RootLayout({children,}: Readonly<{children: React.ReactNode;}>) {
 	return (
 		<>
 			<html suppressHydrationWarning lang="en" className={cn("h-full", "antialiased", geistMono.variable, "font-sans", inter.variable)}>
 				<head/>
-				<GoogleTranslate/>
 				<body suppressHydrationWarning className="h-screen flex flex-col overflow-auto flex-1">
+					<GoogleTranslate/>
 					<ThemeProvider
 						attribute="class"
 						defaultTheme="system"
