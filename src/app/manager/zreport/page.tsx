@@ -55,28 +55,60 @@ export default async function ZReportPage() {
 	const today = new Date().toISOString().split("T")[0];
 	const managerName = session.user?.name ?? "Unknown";
 
-	const existingResult = await pool.query<ZReportRow>(
-		"SELECT date, generated_at, generated_by FROM zreport WHERE date = $1",
-		[today]
-	);
-	const alreadyRun = existingResult.rows.length > 0;
-	const generatedAt = alreadyRun
-		? new Date(existingResult.rows[0].generated_at).toLocaleTimeString("en-US", {
-			hour: "numeric", minute: "2-digit", hour12: true,
-		})
-		: null;
-	const generatedBy = alreadyRun ? existingResult.rows[0].generated_by : null;
+	let alreadyRun = false;
+	let generatedAt: string | null = null;
+	let generatedBy: string | null = null;
+	let t: DayTotals = { num_transactions: "0", total_sales: "0", total_tips: "0" };
+	let dbError = false;
 
-	const totalsResult = await pool.query<DayTotals>(`
-		SELECT
-			COUNT(*)               AS num_transactions,
-			COALESCE(SUM(cost), 0) AS total_sales,
-			COALESCE(SUM(tip), 0)  AS total_tips
-		FROM transactions
-		WHERE date::date = CURRENT_DATE
-	`);
+	try {
+		const existingResult = await pool.query<ZReportRow>(
+			"SELECT date, generated_at, generated_by FROM zreport WHERE date = $1",
+			[today]
+		);
+		alreadyRun = existingResult.rows.length > 0;
+		generatedAt = alreadyRun
+			? new Date(existingResult.rows[0].generated_at).toLocaleTimeString("en-US", {
+				hour: "numeric", minute: "2-digit", hour12: true,
+			})
+			: null;
+		generatedBy = alreadyRun ? existingResult.rows[0].generated_by : null;
 
-	const t = totalsResult.rows[0];
+		const totalsResult = await pool.query<DayTotals>(`
+			SELECT
+				COUNT(*)               AS num_transactions,
+				COALESCE(SUM(cost), 0) AS total_sales,
+				COALESCE(SUM(tip), 0)  AS total_tips
+			FROM transactions
+			WHERE date::date = CURRENT_DATE
+		`);
+		t = totalsResult.rows[0];
+	} catch (err) {
+		console.error("ZReport DB error:", err);
+		dbError = true;
+	}
+
+	if (dbError) {
+		return (
+			<main className="flex flex-col w-full">
+				<ManagerHeader breadcrumbs={
+					<Breadcrumb>
+						<BreadcrumbList>
+							<BreadcrumbItem><BreadcrumbLink href="/manager">Manager</BreadcrumbLink></BreadcrumbItem>
+							<BreadcrumbSeparator />
+							<BreadcrumbItem>Reports</BreadcrumbItem>
+							<BreadcrumbSeparator />
+							<BreadcrumbItem><BreadcrumbLink href="/manager/zreport">Z-Report</BreadcrumbLink></BreadcrumbItem>
+						</BreadcrumbList>
+					</Breadcrumb>
+				} />
+				<div className="p-6">
+					<p className="text-destructive">Unable to connect to the database. Please check your network connection.</p>
+				</div>
+			</main>
+		);
+	}
+
 	const grandTotal = parseFloat(t.total_sales) + parseFloat(t.total_tips);
 
 	const today_label = new Date().toLocaleDateString("en-US", {
