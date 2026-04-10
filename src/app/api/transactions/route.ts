@@ -96,3 +96,42 @@ export async function Checkout(name: string, cost: number, tip: number, employee
     client.release();
   }
 }
+
+export async function deleteOrder(request : Request) {
+  const { searchParams } = new URL(request.url);
+  const id = searchParams.get('id');
+
+  if (!id) {
+    return Response.json(
+      { error: 'Missinng required field: id' },
+      { status: 400 }
+    );
+  }
+
+  try {
+    const result = await pool.query(
+      'DELETE FROM transactions WHERE id = $1',
+      [id]
+    );
+
+    if (result.rowCount == 0) {
+      console.log(`No transaction found with id: ${id}`);
+      return Response.json(
+        { success: false, message: `No transaction found with id: ${id}`},
+        { status: 404 }
+      );
+    }
+
+    console.log(`SUCCESS: Deleted transaction '${id}'`);
+    return Response.json({
+      success: true,
+      message: `Transaction '${id}' deleted successfully.`
+    });
+  } catch (error:any) {
+    console.error(`FAILURE: Could not delete transaction |--| ${error.message}`);
+    return Response.json(
+      {success: false, error: error.message },
+      { status: 500 }
+    );
+  }
+}
