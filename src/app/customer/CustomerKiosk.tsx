@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -23,11 +23,16 @@ import {
 import { Toggle } from "@/components/ui/toggle";
 import { Badge } from "@/components/ui/badge";
 import { Spinner } from "@/components/ui/spinner";
-import { XIcon, ShoppingCartIcon } from "lucide-react";
+import { XIcon, ShoppingCartIcon, MessageCircleIcon, SendIcon } from "lucide-react";
 import { v4 } from "uuid";
 import type { DrinkDetails } from "@/app/customer/page";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
+
+interface ChatMessage {
+	role: "user" | "model";
+	content: string;
+}
 
 interface OrderDrink {
 	drinkId: number;
@@ -127,8 +132,31 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [orderDone, setOrderDone] = useState(false);
 
-	const discountedTotal = cartTotal * (1 - discountPercent);
+	// Chat widget
+	const [chatOpen, setChatOpen] = useState(false);
+	const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+	const [chatInput, setChatInput] = useState("");
+	const [chatLoading, setChatLoading] = useState(false);
+	const chatBottomRef = useRef<HTMLDivElement>(null);
+
+	const freeToppingDiscount = hasFreeTopping
+		? (() => {
+			const prices = cart.flatMap((item) =>
+				Object.entries(item.toppings)
+					.filter(([, v]) => v)
+					.map(([id]) => TOPPINGS.find((t) => t.toppingId === id)?.price ?? 0)
+			);
+			return prices.length > 0 ? Math.min(...prices) : 0;
+		})()
+		: 0;
+	const discountedTotal = cartTotal * (1 - discountPercent) - freeToppingDiscount;
 	const displayName = guestName || customerName;
+
+	// Auto-scroll chat to bottom on new messages
+	// biome-ignore lint/correctness/useExhaustiveDependencies: scroll on message change
+	useEffect(() => {
+		chatBottomRef.current?.scrollIntoView({ behavior: "smooth" });
+	}, [chatMessages]);
 
 	// ── Name entry ──────────────────────────────────────────────────────────
 
@@ -283,6 +311,42 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 		setGuestName("");
 		setNameInput("");
 		setNameDialogOpen(true);
+	}
+
+	// ── Chat actions ────────────────────────────────────────────────────────
+
+	async function handleChatSend() {
+		const text = chatInput.trim();
+		if (!text || chatLoading) return;
+
+		const userMsg: ChatMessage = { role: "user", content: text };
+		const nextMessages = [...chatMessages, userMsg];
+		setChatMessages(nextMessages);
+		setChatInput("");
+		setChatLoading(true);
+
+		try {
+			const res = await fetch("/api/chat", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					messages: nextMessages,
+					menuItems: drinks.map((d) => ({ displayName: d.displayName, cost: d.cost })),
+				}),
+			});
+			const data = await res.json();
+			setChatMessages((prev) => [
+				...prev,
+				{ role: "model", content: data.reply ?? "Sorry, I couldn't get a response." },
+			]);
+		} catch {
+			setChatMessages((prev) => [
+				...prev,
+				{ role: "model", content: "Sorry, something went wrong. Please try again." },
+			]);
+		} finally {
+			setChatLoading(false);
+		}
 	}
 
 	// ── Render ──────────────────────────────────────────────────────────────
@@ -698,10 +762,10 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 											<span>-${(cartTotal - discountedTotal).toFixed(2)}</span>
 										</div>
 									)}
-									{hasFreeTopping && (
+									{hasFreeTopping && freeToppingDiscount > 0 && (
 										<div className="flex justify-between text-sm text-violet-600 dark:text-violet-400 font-medium">
 											<span>Free Topping</span>
-											<span>Applied</span>
+											<span>-${freeToppingDiscount.toFixed(2)}</span>
 										</div>
 									)}
 									<div className="flex justify-between font-bold text-base text-foreground mt-1">
@@ -733,6 +797,100 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 					)}
 				</DialogContent>
 			</Dialog>
+
+			{/* ── Chat Widget ────────────────────────────────────────────────────── */}
+			{!nameDialogOpen && (
+				<>
+					{/* Floating chat button */}
+					<button
+						type="button"
+						onClick={() => setChatOpen((o) => !o)}
+						className="fixed bottom-6 left-6 z-50 flex items-center gap-2 bg-blue-700 hover:bg-blue-800 text-white px-5 py-4 rounded-full shadow-lg focus:outline-none focus:ring-4 focus:ring-blue-400 focus:ring-offset-2 text-base font-semibold"
+						aria-label={chatOpen ? "Close assistant" : "Ask Glooby, our menu assistant"}
+						aria-expanded={chatOpen}
+					>
+						<MessageCircleIcon className="w-6 h-6" aria-hidden="true" />
+						Ask Glooby
+					</button>
+
+					{/* Chat panel */}
+					{chatOpen && (
+						<div
+							role="dialog"
+							aria-label="Glooby — menu assistant"
+							aria-modal="false"
+							className="fixed bottom-24 left-6 z-50 w-80 bg-background border border-border rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+							style={{ maxHeight: "60vh" }}
+						>
+							{/* Panel header */}
+							<div className="bg-blue-900 px-4 py-3 flex items-center justify-between shrink-0">
+								<span className="text-white font-bold text-base">Glooby — Menu Assistant</span>
+								<button
+									type="button"
+									onClick={() => setChatOpen(false)}
+									className="text-blue-200 hover:text-white focus:outline-none focus:ring-2 focus:ring-white rounded"
+									aria-label="Close chat"
+								>
+									<XIcon className="w-5 h-5" aria-hidden="true" />
+								</button>
+							</div>
+
+							{/* Messages */}
+							<div
+								className="flex-1 overflow-y-auto px-3 py-3 flex flex-col gap-2"
+								aria-live="polite"
+								aria-atomic="false"
+							>
+								{chatMessages.length === 0 && (
+									<p className="text-muted-foreground text-sm text-center mt-4">
+										Hi! I'm Glooby 👋 Ask me anything about our menu!
+									</p>
+								)}
+								{chatMessages.map((msg, i) => (
+									<div
+										key={i}
+										className={`max-w-[85%] px-3 py-2 rounded-xl text-sm leading-snug ${
+											msg.role === "user"
+												? "self-end bg-blue-700 text-white rounded-br-sm"
+												: "self-start bg-muted text-foreground rounded-bl-sm border border-border"
+										}`}
+									>
+										{msg.content}
+									</div>
+								))}
+								{chatLoading && (
+									<div className="self-start bg-muted text-muted-foreground text-sm px-3 py-2 rounded-xl rounded-bl-sm border border-border">
+										Glooby is typing…
+									</div>
+								)}
+								<div ref={chatBottomRef} />
+							</div>
+
+							{/* Input */}
+							<div className="px-3 py-2 border-t border-border flex gap-2 shrink-0 bg-background">
+								<Input
+									value={chatInput}
+									onChange={(e) => setChatInput(e.target.value)}
+									onKeyDown={(e) => { if (e.key === "Enter") handleChatSend(); }}
+									placeholder="Ask about the menu…"
+									className="flex-1 text-sm"
+									aria-label="Type your question"
+									disabled={chatLoading}
+								/>
+								<button
+									type="button"
+									onClick={handleChatSend}
+									disabled={!chatInput.trim() || chatLoading}
+									className="shrink-0 p-2 rounded-lg bg-blue-700 hover:bg-blue-800 disabled:opacity-40 text-white focus:outline-none focus:ring-2 focus:ring-blue-400"
+									aria-label="Send message"
+								>
+									<SendIcon className="w-4 h-4" aria-hidden="true" />
+								</button>
+							</div>
+						</div>
+					)}
+				</>
+			)}
 		</div>
 	);
 }
