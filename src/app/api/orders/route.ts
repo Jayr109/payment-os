@@ -5,9 +5,9 @@ export const runtime = 'nodejs';
 
 // View
 
-export async function viewAllEmployees() {
+export async function viewFirst10Orders() {
   try {
-	const result = await pool.query("SELECT * FROM orders");
+	const result = await pool.query("SELECT * FROM orders FETCH FIRST 10 ROWS ONLY");
 	return Response.json(result.rows);
   } catch (error: any){
 	console.error('DB ERROR:', error.message);
@@ -15,8 +15,8 @@ export async function viewAllEmployees() {
   }
 }
 
-export async function viewOneEmployee(id: number) {
-	const query = 'SELECT * FROM employees WHERE id=$1';
+export async function viewOrder(id: number) {
+	const query = 'SELECT * FROM orders WHERE id=$1';
 	try {
 		const result = await pool.query(query, [id]);
 		return Response.json(result.rows);
@@ -24,24 +24,6 @@ export async function viewOneEmployee(id: number) {
 		console.error('DB ERROR:', error.message);
 		return Response.json({error:error.message}, {status: 500});
 	}
-}
-
-export async function viewTotalRevenue(uid: number): Promise<number | null> {
-  try {
-    const result = await pool.query(
-      'SELECT total_revenue FROM employees WHERE uid = $1',
-      [uid]
-    );
-
-    if (result.rows.length === 0) {
-      return null;
-    }
-
-    return result.rows[0].total_revenue;
-  } catch (error: any) {
-    console.error('DB ERROR:', error.message);
-    throw error;
-  }
 }
 
 // Checkout
@@ -57,4 +39,43 @@ export async function insertOrder(name: string, date: Date, client: PoolClient) 
   const status = 'Pending';
   const result = await client.query(query, [o_id, name, status, date]);
   return result.rows[0];
+}
+
+export async function deleteOrder(request : Request) {
+  const { searchParams } = new URL(request.url);
+  const id = searchParams.get('id');
+
+  if (!id) {
+    return Response.json(
+      { error: 'Missinng required field: id' },
+      { status: 400 }
+    );
+  }
+
+  try {
+    const result = await pool.query(
+      'DELETE FROM orders WHERE id = $1',
+      [id]
+    );
+
+    if (result.rowCount == 0) {
+      console.log(`No order found with id: ${id}`);
+      return Response.json(
+        { success: false, message: `No order found with id: ${id}`},
+        { status: 404 }
+      );
+    }
+
+    console.log(`SUCCESS: Deleted menu item '${id}'`);
+    return Response.json({
+      success: true,
+      message: `Order '${id}' deleted successfully.`
+    });
+  } catch (error:any) {
+    console.error(`FAILURE: Could not delete order |--| ${error.message}`);
+    return Response.json(
+      {success: false, error: error.message },
+      { status: 500 }
+    );
+  }
 }
