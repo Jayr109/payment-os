@@ -2,7 +2,7 @@ import CashierDashboard, { DrinkDetails } from "@/app/cashier/dashboard";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { redirect } from "next/navigation";
-import { queryTable } from "@/app/api/db";
+import { queryTable, getEmployeeIdByName } from "@/app/api/db";
 
 export default async function CashierPage() {
 	const session = await getServerSession(authOptions);
@@ -21,7 +21,13 @@ export default async function CashierPage() {
 			}))
 		: [];
 
+	// Resolve the logged-in employee's DB uid so it is recorded on transactions.
+	// Falls back to 0 if no matching employee row is found.
+	const employeeId = session.user?.name
+		? await getEmployeeIdByName(session.user.name).catch(() => 0)
+		: 0;
+
 	return (
-		<CashierDashboard drinks={drinksList}/>
+		<CashierDashboard drinks={drinksList} employeeId={employeeId}/>
 	)
 }

@@ -97,13 +97,41 @@ export async function recordInventoryUsage(menuItemIds: number[]): Promise<numbe
   );
   if (connectorResult.rows.length === 0) return 0;
 
+  // Insert one usage-log row per ingredient consumed
   const values = connectorResult.rows.map((_, i) => `($${i + 1}, 1, NOW())`).join(', ');
   const params = connectorResult.rows.map((r) => r.inventoryid);
   await pool.query(
     `INSERT INTO inventory_usage (inventoryid, quantity, usedat) VALUES ${values}`,
     params
   );
+
+  // Decrement inventory.amount — aggregate counts first so multiple drinks that
+  // share an ingredient are handled in a single UPDATE per inventory row.
+  const usageCounts: Record<number, number> = {};
+  for (const row of connectorResult.rows) {
+    usageCounts[row.inventoryid] = (usageCounts[row.inventoryid] ?? 0) + 1;
+  }
+  const inventoryIds = Object.keys(usageCounts).map(Number);
+  const counts = inventoryIds.map((id) => usageCounts[id]);
+  await pool.query(
+    `UPDATE inventory
+        SET amount = GREATEST(amount - counts.cnt, 0)
+       FROM (SELECT UNNEST($1::int[]) AS id, UNNEST($2::int[]) AS cnt) AS counts
+      WHERE inventory.id = counts.id`,
+    [inventoryIds, counts]
+  );
+
   return connectorResult.rows.length;
+}
+
+// ── Employee Lookup ───────────────────────────────────────────────────────────
+
+export async function getEmployeeIdByName(name: string): Promise<number> {
+  const result = await pool.query<{ uid: number }>(
+    'SELECT uid FROM employees WHERE employee_name = $1 LIMIT 1',
+    [name]
+  );
+  return result.rows.length > 0 ? result.rows[0].uid : 0;
 }
 
 // ── Product Usage Report ──────────────────────────────────────────────────────

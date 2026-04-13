@@ -75,6 +75,10 @@ const checkoutFormSchema = z.object({
 		.string()
 		.min(3, "Customer name must be at least 3 charcaters.")
 		.max(64, "Customer name must not exceed 64 characters."),
+	tip: z.coerce
+		.number({ invalid_type_error: "Tip must be a number." })
+		.min(0, "Tip cannot be negative.")
+		.default(0),
 })
 
 async function pushDrinkConnectorToDB(drink: OrderDrink, orderId: string): Promise<boolean> {
@@ -158,7 +162,7 @@ async function pushTransactionToDB(orderId: string, customerName: string, cost: 
 	}
 }
 
-export default function CashierDashboard({drinks} : {drinks: DrinkDetails[]}) {
+export default function CashierDashboard({drinks, employeeId} : {drinks: DrinkDetails[], employeeId: number}) {
 	const router = useRouter();
 	// const drinks:DrinkDetails[] = [
 	// 	{displayName: "Classic Black Tea", drinkId: 0, cost: 4.75},
@@ -183,6 +187,7 @@ export default function CashierDashboard({drinks} : {drinks: DrinkDetails[]}) {
 		resolver: zodResolver(checkoutFormSchema),
 		defaultValues: {
 			customerName: "",
+			tip: 0,
 		},
 	});
 	
@@ -207,17 +212,21 @@ export default function CashierDashboard({drinks} : {drinks: DrinkDetails[]}) {
 	async function onCheckoutFormSubmit(data: z.infer<typeof checkoutFormSchema>) {
 		setCheckoutLoading(true);
 		const customerName = data.customerName;
+		const tip = data.tip ?? 0;
 		const orderId = v4();
 
 		try {
+			// Insert the order row FIRST — transaction and connectors have a FK on orders.id,
+			// so they must not run until the parent row is committed.
+			await pushOrderToDB(orderId, customerName);
+
+			// Now insert transaction and drink connectors in parallel.
 			await Promise.all([
-				pushOrderToDB(orderId, customerName),
-				// TODO: Replace tip and employeeId with the appropriate values.
-				pushTransactionToDB(orderId, customerName, currCost, 0, 0),
+				pushTransactionToDB(orderId, customerName, currCost, tip, employeeId),
 				...currDrinks.map((drink) => pushDrinkConnectorToDB(drink, orderId)),
 			]);
 
-			// Log inventory usage for the product usage report
+			// Log inventory usage and decrement stock.
 			const menuItemIds = currDrinks.map((d) => d.drinkId);
 			await fetch("/api/inventory-usage", {
 				method: "POST",
@@ -310,6 +319,28 @@ export default function CashierDashboard({drinks} : {drinks: DrinkDetails[]}) {
 										id="input-field-customer-name"
 										type="text"
 										placeholder="Customer name here..."
+									/>
+									{fieldState.invalid && (
+										<FieldError errors={[fieldState.error]} />
+									)}
+								</Field>
+							)}
+						/>
+						<Controller
+							name="tip"
+							control={form.control}
+							render={({ field, fieldState }) => (
+								<Field data-invalid={fieldState.invalid}>
+									<FieldLabel htmlFor="input-field-tip">
+										Tip ($)
+									</FieldLabel>
+									<Input
+										{...field}
+										id="input-field-tip"
+										type="number"
+										min="0"
+										step="0.01"
+										placeholder="0.00"
 									/>
 									{fieldState.invalid && (
 										<FieldError errors={[fieldState.error]} />
