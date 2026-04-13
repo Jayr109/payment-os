@@ -31,32 +31,63 @@ export default async function XReportPage() {
 
 	const today = new Date().toISOString().split("T")[0];
 
-	// Check if Z-report has been run today — if so, day is closed
-	const zResult = await pool.query<ZReportRow>(
-		"SELECT generated_at, generated_by FROM zreport WHERE date = $1",
-		[today]
-	);
-	const dayClosed = zResult.rows.length > 0;
-	const closedAt = dayClosed
-		? new Date(zResult.rows[0].generated_at).toLocaleTimeString("en-US", {
-			hour: "numeric", minute: "2-digit", hour12: true,
-		})
-		: null;
-	const closedBy = dayClosed ? zResult.rows[0].generated_by : null;
+	let dayClosed = false;
+	let closedAt: string | null = null;
+	let closedBy: string | null = null;
+	let rows: HourlyRow[] = [];
+	let dbError = false;
 
-	const result = await pool.query<HourlyRow>(`
-		SELECT
-			DATE_TRUNC('hour', date) AS hour,
-			COUNT(*)                 AS num_transactions,
-			COALESCE(SUM(cost), 0)   AS total_sales,
-			COALESCE(SUM(tip), 0)    AS total_tips
-		FROM transactions
-		WHERE date::date = CURRENT_DATE
-		GROUP BY hour
-		ORDER BY hour
-	`);
+	try {
+		const zResult = await pool.query<ZReportRow>(
+			"SELECT generated_at, generated_by FROM zreport WHERE date = $1",
+			[today]
+		);
+		dayClosed = zResult.rows.length > 0;
+		closedAt = dayClosed
+			? new Date(zResult.rows[0].generated_at).toLocaleTimeString("en-US", {
+				hour: "numeric", minute: "2-digit", hour12: true,
+			})
+			: null;
+		closedBy = dayClosed ? zResult.rows[0].generated_by : null;
 
-	const rows = result.rows;
+		const result = await pool.query<HourlyRow>(`
+			SELECT
+				DATE_TRUNC('hour', date) AS hour,
+				COUNT(*)                 AS num_transactions,
+				COALESCE(SUM(cost), 0)   AS total_sales,
+				COALESCE(SUM(tip), 0)    AS total_tips
+			FROM transactions
+			WHERE date::date = CURRENT_DATE
+			GROUP BY hour
+			ORDER BY hour
+		`);
+		rows = result.rows;
+	} catch (err) {
+		console.error("XReport DB error:", err);
+		dbError = true;
+	}
+
+	if (dbError) {
+		return (
+			<main className="flex flex-col w-full">
+				<ManagerHeader breadcrumbs={
+					<Breadcrumb>
+						<BreadcrumbList>
+							<BreadcrumbItem><BreadcrumbLink href="/manager">Manager</BreadcrumbLink></BreadcrumbItem>
+							<BreadcrumbSeparator />
+							<BreadcrumbItem>Reports</BreadcrumbItem>
+							<BreadcrumbSeparator />
+							<BreadcrumbItem><BreadcrumbLink href="/manager/xreport">X-Report</BreadcrumbLink></BreadcrumbItem>
+						</BreadcrumbList>
+					</Breadcrumb>
+				} />
+				<div className="p-6">
+					<p className="text-destructive">Unable to connect to the database. Please check your network connection.</p>
+				</div>
+			</main>
+		);
+	}
+
 	const grandSales = rows.reduce((sum, r) => sum + parseFloat(r.total_sales), 0);
 	const grandTips  = rows.reduce((sum, r) => sum + parseFloat(r.total_tips), 0);
 	const grandCount = rows.reduce((sum, r) => sum + parseInt(r.num_transactions), 0);

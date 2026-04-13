@@ -63,7 +63,7 @@ dotenv.config({ path: path.join(process.cwd(), '.env') });
 async function getMenuItems(): Promise<MenuItem[]> {
 	const drinksResponse = await TEMPGET({url: "https://localhost:3000/api/data?table=menu_items"});
 	const drinksResponseJson = await drinksResponse.json();
-	return drinksResponseJson;
+	return Array.isArray(drinksResponseJson) ? drinksResponseJson : [];
 }
 
 function deleteMenuItem(menuItem: MenuItem) {

@@ -62,7 +62,7 @@ dotenv.config({ path: path.join(process.cwd(), '.env') });
 async function getEmployees(): Promise<Employee[]> {
 	const drinksResponse = await TEMPGET({url: "https://localhost:3000/api/data?table=employees"});
 	const drinksResponseJson = await drinksResponse.json();
-	return drinksResponseJson;
+	return Array.isArray(drinksResponseJson) ? drinksResponseJson : [];
 }
 
 export default async function MenuItemsPage() {

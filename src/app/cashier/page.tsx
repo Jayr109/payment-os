@@ -71,14 +71,16 @@ export default async function CashierPage() {
 	const drinksResponseJson = await drinksResponse.json();
 
 	let drinksList:DrinkDetails[] = [];
-	for (let index in drinksResponseJson) {
-		let drink = drinksResponseJson[index];
-		if (drink.active) {
-			drinksList.push({
-				drinkId: drink.id,
-				displayName: drink.itemname,
-				cost: drink.cost,
-			});
+	if (Array.isArray(drinksResponseJson)) {
+		for (let index in drinksResponseJson) {
+			let drink = drinksResponseJson[index];
+			if (drink && drink.active) {
+				drinksList.push({
+					drinkId: drink.id,
+					displayName: drink.itemname,
+					cost: drink.cost,
+				});
+			}
 		}
 	}
 
