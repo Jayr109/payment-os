@@ -143,7 +143,8 @@ const formSchema = z.object({
 		.min(2, "Item name must be at least 2 characters")
 		.max(64, "Item name must be at most 64 characters"),
 	cost: z.coerce
-		.number(),
+		.number()
+		.positive(),
 	active: z
 		.boolean()
 })
