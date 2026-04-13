@@ -82,6 +82,7 @@ const WHEEL_SEGMENTS: WheelSegment[] = [
 
 const SEG_COUNT = WHEEL_SEGMENTS.length;
 const SEG_ANGLE = 360 / SEG_COUNT;
+const TAX_RATE = 0.0825;
 const CX = 150, CY = 150, R = 128, R_LABEL = 88;
 
 // ─── SVG Helpers ──────────────────────────────────────────────────────────────
@@ -150,6 +151,8 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 		})()
 		: 0;
 	const discountedTotal = cartTotal * (1 - discountPercent) - freeToppingDiscount;
+	const taxAmount = discountedTotal * TAX_RATE;
+	const totalWithTax = discountedTotal + taxAmount;
 	const displayName = guestName || customerName;
 
 	// Auto-scroll chat to bottom on new messages
@@ -503,9 +506,14 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 								Free topping applied!
 							</Badge>
 						)}
-						<div className="flex justify-between items-center font-bold text-lg text-foreground">
+						{/* Tax row */}
+						<div className="flex justify-between items-center text-sm text-muted-foreground">
+        					<span>Tax ({(TAX_RATE * 100).toFixed(2)}%)</span>
+        					<span>${taxAmount.toFixed(2)}</span>
+    					</div>
+    					<div className="flex justify-between items-center font-bold text-lg text-foreground">
 							<span>Total</span>
-							<span>${discountedTotal.toFixed(2)}</span>
+							<span>${totalWithTax.toFixed(2)}</span>  {/* ← was discountedTotal */}
 						</div>
 						<Button
 							className="w-full py-6 text-lg bg-blue-700 hover:bg-blue-800 text-white rounded-xl"
@@ -768,9 +776,14 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 											<span>-${freeToppingDiscount.toFixed(2)}</span>
 										</div>
 									)}
+									{/* Tax row */}
+									<div className="flex justify-between text-sm text-muted-foreground">
+										<span>Tax ({(TAX_RATE * 100).toFixed(2)}%)</span>
+										<span>${taxAmount.toFixed(2)}</span>
+									</div>
 									<div className="flex justify-between font-bold text-base text-foreground mt-1">
 										<span>Total</span>
-										<span>${discountedTotal.toFixed(2)}</span>
+										<span>${totalWithTax.toFixed(2)}</span>  {/* ← was discountedTotal */}
 									</div>
 								</div>
 							</div>

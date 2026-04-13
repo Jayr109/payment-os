@@ -2,13 +2,15 @@ import { pool } from '../db';
 
 export const runtime = 'nodejs';
 
+
+// Manager View
 export async function viewAllMItem() {
   try {
 	const result = await pool.query("SELECT * FROM menu_items");
-	return Response.json(result.rows);
+	return result.rows;
   } catch (error: any){
 	console.error('DB ERROR:', error.message);
-	return Response.json({ error: error.message }, { status: 500 });
+	return error;
   }
 }
 
@@ -22,6 +24,17 @@ export async function viewMItem(id: number) {
 		console.error('DB ERROR:', error.message);
 		return Response.json({error:error.message}, {status: 500});
 	}
+}
+
+//Customer & Cashier View
+export async function viewActiveMItem() {
+  try {
+	const result = await pool.query('SELECT id, itemname, cost FROM menu_items WHERE active = true ORDER BY itemname');
+	return result.rows;
+  } catch (error: any) {
+	console.error('DB ERROR:', error.message);
+	return [];
+  }
 }
 
 export async function viewItemCost(id: number): Promise<number | null> {
