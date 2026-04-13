@@ -7,6 +7,8 @@ import { ThemeProvider } from "@/components/themeProvider";
 import {SidebarProvider} from "@/components/ui/sidebar";
 import NextAuthSessionProvider from "@/components/sessionProvider";
 
+import GoogleTranslate from "./translation/GoogleTranslate";
+
 const inter = Inter({subsets:['latin'],variable:'--font-sans'});
 
 const geistMono = Geist_Mono({
@@ -19,16 +21,13 @@ export const metadata: Metadata = {
 	description: "POS system for a boba shop.",
 };
 
-export default function RootLayout({
-	                                   children,
-                                   }: Readonly<{
-	children: React.ReactNode;
-}>) {
+export default function RootLayout({children,}: Readonly<{children: React.ReactNode;}>) {
 	return (
 		<>
 			<html suppressHydrationWarning lang="en" className={cn("h-full", "antialiased", geistMono.variable, "font-sans", inter.variable)}>
 				<head/>
 				<body suppressHydrationWarning className="h-screen flex flex-col overflow-auto flex-1">
+					<GoogleTranslate/>
 					<ThemeProvider
 						attribute="class"
 						defaultTheme="system"

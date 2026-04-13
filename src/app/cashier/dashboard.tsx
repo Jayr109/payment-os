@@ -41,6 +41,7 @@ export interface DrinkDetails {
 interface ToppingDetails {
 	displayName: string,
 	toppingId: string,
+	price: number,
 }
 
 export interface OrderDrink {
@@ -51,22 +52,22 @@ export interface OrderDrink {
 }
 
 const drinkToppings: ToppingDetails[] = [
-	{displayName: "Regular Pearls", toppingId: "regularpearls"},
-	{displayName: "Lychee Jelly", toppingId: "lycheejelly"},
-	{displayName: "Pudding", toppingId: "pudding"},
-	{displayName: "Ice Cream", toppingId: "icecream"},
-	{displayName: "Mini Pearls", toppingId: "minipearls"},
-	{displayName: "Aiyu Jelly", toppingId: "aiyujelly"},
-	{displayName: "Creama", toppingId: "creama"},
-	{displayName: "Sub Creama", toppingId: "subcreama"},
-	{displayName: "Crystal Boba", toppingId: "crystalboba"},
-	{displayName: "Mango Popping Boba", toppingId: "mangopoppingboba"},
-	{displayName: "Strawberry Popping Boba", toppingId: "strawberrypoppingboba"},
-	{displayName: "Coffee Jelly", toppingId: "coffeejelly"},
-	{displayName: "Honey Jelly", toppingId: "honeyjelly"},
-	{displayName: "Peach Popping Boba", toppingId: "peachpoppingboba"},
-	{displayName: "Fresh Milk", toppingId: "freshmilk"},
-	{displayName: "Matcha Creama", toppingId: "matchacreama"},
+	{displayName: "Regular Pearls",        toppingId: "regularpearls",          price: 0.75},
+	{displayName: "Lychee Jelly",          toppingId: "lycheejelly",             price: 0.75},
+	{displayName: "Pudding",               toppingId: "pudding",                 price: 0.75},
+	{displayName: "Ice Cream",             toppingId: "icecream",                price: 0.75},
+	{displayName: "Mini Pearls",           toppingId: "minipearls",              price: 0.75},
+	{displayName: "Aiyu Jelly",            toppingId: "aiyujelly",               price: 0.75},
+	{displayName: "Creama",                toppingId: "creama",                  price: 1.25},
+	{displayName: "Sub Creama",            toppingId: "subcreama",               price: 0.25},
+	{displayName: "Crystal Boba",          toppingId: "crystalboba",             price: 1.00},
+	{displayName: "Mango Popping Boba",    toppingId: "mangopoppingboba",        price: 1.00},
+	{displayName: "Strawberry Popping Boba", toppingId: "strawberrypoppingboba", price: 1.00},
+	{displayName: "Coffee Jelly",          toppingId: "coffeejelly",             price: 0.75},
+	{displayName: "Honey Jelly",           toppingId: "honeyjelly",              price: 0.75},
+	{displayName: "Peach Popping Boba",    toppingId: "peachpoppingboba",        price: 1.00},
+	{displayName: "Fresh Milk",            toppingId: "freshmilk",               price: 0.50},
+	{displayName: "Matcha Creama",         toppingId: "matchacreama",            price: 1.00},
 ];
 
 const checkoutFormSchema = z.object({
@@ -194,6 +195,7 @@ export default function CashierDashboard({drinks} : {drinks: DrinkDetails[]}) {
 	const [drinkId, setDrinkId] = useState(-1);
 
 	const [currDrinkToppings, setCurrDrinkToppings] = useState<{[key: string]: boolean}>({});
+	const [currToppingCost, setCurrToppingCost] = useState<number>(0);
 
 	const [currDrinks, setCurrDrinks] = useState<OrderDrink[]>([]);
 
@@ -214,6 +216,15 @@ export default function CashierDashboard({drinks} : {drinks: DrinkDetails[]}) {
 				pushTransactionToDB(orderId, customerName, currCost, 0, 0),
 				...currDrinks.map((drink) => pushDrinkConnectorToDB(drink, orderId)),
 			]);
+
+			// Log inventory usage for the product usage report
+			const menuItemIds = currDrinks.map((d) => d.drinkId);
+			await fetch("/api/inventory-usage", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ menuItemIds }),
+			});
+
 			setCurrCost(0);
 			setCurrDrinks([]);
 			setCheckoutDrawerOpen(false);
@@ -227,26 +238,27 @@ export default function CashierDashboard({drinks} : {drinks: DrinkDetails[]}) {
 	return (
 		<div className="flex flex-row w-full shrink h-full overflow-y-auto">
 			{/* Drink order drawer */}
-			<Drawer open={drawerOpen} onOpenChange={setDrawerOpen}>
+			<Drawer open={drawerOpen} onOpenChange={(open) => { if (!open) { setCurrDrinkToppings({}); setCurrToppingCost(0); } setDrawerOpen(open); }}>
 				<DrawerContent>
 					<DrawerHeader>
 						<DrawerTitle>{drinkDetails?.displayName}</DrawerTitle>
-						<DrawerDescription>{(drinkDetails?.cost ?? 0).toFixed(2)}</DrawerDescription>
+						<DrawerDescription>${((drinkDetails?.cost ?? 0) + currToppingCost).toFixed(2)}</DrawerDescription>
 					</DrawerHeader>
 					<div className="grid grid-cols-4 gap-4 px-4">
 						{
 							drinkToppings.map((topping, index) => (
 								<Toggle
-									className="py-8 text-lg"
+									className="py-8 text-lg flex flex-col gap-1"
 									variant="outline"
 									key={index}
 									onPressedChange={(pressed) => {
-										let newDrinkToppings = currDrinkToppings;
 										currDrinkToppings[topping.toppingId] = pressed;
-										setCurrDrinkToppings(newDrinkToppings);
+										setCurrDrinkToppings({...currDrinkToppings});
+										setCurrToppingCost(prev => pressed ? prev + topping.price : prev - topping.price);
 									}}
 								>
-									{topping.displayName}
+									<span>{topping.displayName}</span>
+									<span className="text-xs text-muted-foreground">+${topping.price.toFixed(2)}</span>
 								</Toggle>
 							))
 						}
@@ -255,19 +267,16 @@ export default function CashierDashboard({drinks} : {drinks: DrinkDetails[]}) {
 						<Button
 							size="lg"
 							onClick={() => {
-								let newDrinks = currDrinks;
-								newDrinks.push(
-									{
-										drinkId: drinkDetails?.drinkId ?? 0,
-										displayName: drinkDetails?.displayName ?? "",
-										cost: drinkDetails?.cost ?? 0,
-										toppings: currDrinkToppings,
-									}
-								)
-								setCurrDrinks(newDrinks);
-								console.log(currDrinkToppings);
+								const drinkCost = (drinkDetails?.cost ?? 0) + currToppingCost;
+								setCurrDrinks([...currDrinks, {
+									drinkId: drinkDetails?.drinkId ?? 0,
+									displayName: drinkDetails?.displayName ?? "",
+									cost: drinkCost,
+									toppings: {...currDrinkToppings},
+								}]);
 								setCurrDrinkToppings({});
-								setCurrCost(currCost + (drinkDetails?.cost ?? 0));
+								setCurrToppingCost(0);
+								setCurrCost(currCost + drinkCost);
 								setDrawerOpen(false);
 							}}
 						>
@@ -309,14 +318,30 @@ export default function CashierDashboard({drinks} : {drinks: DrinkDetails[]}) {
 							)}
 						/>
 					</form>
-					<div className="flex flex-col gap-2">
-						{
-							currDrinks.map((drink, index) => (
-								<Item variant="outline" key={index}>
-									{drink.displayName}
+					<div className="flex flex-col gap-2 overflow-y-auto max-h-64">
+						{currDrinks.map((drink, index) => {
+							const selectedToppings = Object.entries(drink.toppings)
+								.filter(([, selected]) => selected)
+								.map(([id]) => drinkToppings.find(t => t.toppingId === id)?.displayName)
+								.filter(Boolean);
+							return (
+								<Item variant="outline" key={index} className="flex flex-row items-start justify-between gap-2">
+									<div className="flex flex-col gap-0.5">
+										<span className="font-medium">{drink.displayName}</span>
+										{selectedToppings.length > 0 && (
+											<span className="text-xs text-muted-foreground">{selectedToppings.join(", ")}</span>
+										)}
+									</div>
+									<span className="text-sm font-medium shrink-0">${drink.cost.toFixed(2)}</span>
 								</Item>
-							))
-						}
+							);
+						})}
+						{currDrinks.length > 0 && (
+							<div className="flex justify-between px-2 pt-1 border-t font-semibold">
+								<span>Total</span>
+								<span>${currCost.toFixed(2)}</span>
+							</div>
+						)}
 					</div>
 					<DrawerFooter>
 						<Button

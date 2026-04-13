@@ -5,7 +5,7 @@ import DataTable from "@/components/dataTable";
 import pg from "pg";
 import dotenv from "dotenv";
 import path from "path";
-import { columns, InventoryItem} from "@/app/manager/inventory/columns";
+import {columns, InventoryItem, InventoryTable} from "@/app/manager/inventory/columns";
 
 const { Pool } = pg;
 
@@ -62,7 +62,7 @@ dotenv.config({ path: path.join(process.cwd(), '.env') });
 async function getEmployees(): Promise<InventoryItem[]> {
 	const drinksResponse = await TEMPGET({url: "https://localhost:3000/api/data?table=inventory"});
 	const drinksResponseJson = await drinksResponse.json();
-	return drinksResponseJson;
+	return Array.isArray(drinksResponseJson) ? drinksResponseJson : [];
 }
 
 export default async function MenuItemsPage() {
@@ -93,7 +93,7 @@ export default async function MenuItemsPage() {
 				</Breadcrumb>
 			}/>
 			<div className="shrink-0 max-h-128 mx-4 my-4 rounded-lg border overflow-auto">
-				<DataTable columns={columns} data={menuItems}/>
+				<InventoryTable data={menuItems}/>
 			</div>
 			<div className="">
 				test

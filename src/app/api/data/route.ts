@@ -1,11 +1,6 @@
-import pg from 'pg';
-import dotenv from 'dotenv';
-import path from 'path';
+import { pool } from "../db";
 
 export const runtime = 'nodejs';
-
-dotenv.config({ path: path.join(process.cwd(), '.env') });
-
 // console.log({
 //   DB_HOST: process.env.DB_HOST,
 //   DB_USER: process.env.DB_USER,
@@ -13,27 +8,15 @@ dotenv.config({ path: path.join(process.cwd(), '.env') });
 //   passwordLoaded: !!process.env.DB_PASSWORD,
 // });
 
-const { Pool } = pg;
-
-const pool = new Pool({
-  host: process.env.DB_HOST,
-  user: process.env.DB_USER,
-  password: process.env.DB_PASSWORD,
-  database: process.env.DB_NAME,
-  port: Number(process.env.DB_PORT || 5432),
-  ssl: {
-    rejectUnauthorized: false,
-  },
-});
-
 const allowedTables = new Set([
   'incoming_shipments',
   'inventory',
+  'inventory_usage',
   'menu_items',
   'menu_items_inventory_connector',
   'order_menu_item_connector',
   'orders',
-  'team_members',
+  'employees',
   'transactions',
   'zreport',
 ]);
