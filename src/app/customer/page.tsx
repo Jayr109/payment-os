@@ -1,5 +1,5 @@
 import CustomerKiosk from "@/app/customer/CustomerKiosk";
-import { viewActiveMItem } from "../api/menu/route";
+import { getActiveMenuItems } from "@/app/api/db";
 
 export interface DrinkDetails {
 	drinkId: number;
@@ -11,17 +11,8 @@ export default async function CustomerPage() {
 	let drinks: DrinkDetails[] = [];
 
 	try {
-		const result = await viewActiveMItem();
-		if (!result?.length) {
-			throw new Error("No active menu items found");
-		}
-
-		drinks = result.map((row) => ({
-			drinkId: Number(row.id),
-			displayName: row.itemname as string,
-			cost: Number(row.cost),
-		}));
-	} catch (err : any) {
+		drinks = await getActiveMenuItems();
+	} catch (err) {
 		console.error("Failed to fetch menu items for customer view:", err);
 	}
 

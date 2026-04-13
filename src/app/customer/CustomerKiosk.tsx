@@ -243,7 +243,8 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 		const orderId = v4();
 
 		try {
-			await fetch("/api/data?table=orders", {
+			// 1. Insert the order row first — transactions and connectors have a FK on orders.id.
+			const orderRes = await fetch("/api/data?table=orders", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
@@ -252,8 +253,10 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 					status: "Preparing - Customer Kiosk",
 				}),
 			});
+			if (!orderRes.ok) throw new Error("Failed to create order.");
 
-			await fetch("/api/data?table=transactions", {
+			// 2. Insert the transaction (FK child of order).
+			const txRes = await fetch("/api/data?table=transactions", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
@@ -266,8 +269,10 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 					employeeid: 0,
 				}),
 			});
+			if (!txRes.ok) throw new Error("Failed to create transaction.");
 
-			await Promise.all(
+			// 3. Insert order-item connectors in parallel.
+			const connectorResults = await Promise.all(
 				cart.map((drink) => {
 					const connector: { [key: string]: unknown } = {
 						id: v4(),
@@ -284,12 +289,17 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 					});
 				})
 			);
+			for (const res of connectorResults) {
+				if (!res.ok) throw new Error("Failed to create order item connector.");
+			}
 
-			await fetch("/api/inventory-usage", {
+			// 4. Log inventory usage and decrement stock.
+			const invRes = await fetch("/api/inventory-usage", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({ menuItemIds: cart.map((d) => d.drinkId) }),
 			});
+			if (!invRes.ok) throw new Error("Failed to log inventory usage.");
 
 			setOrderDone(true);
 		} catch (e) {

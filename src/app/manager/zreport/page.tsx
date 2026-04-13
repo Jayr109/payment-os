@@ -10,22 +10,10 @@ import {
 	Table, TableBody, TableCell, TableRow,
 } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
-import pool from "@/lib/db";
 import { revalidatePath } from "next/cache";
+import { getZReportForDate, insertZReport, getDayTotals } from "@/app/api/db";
 
 export const runtime = "nodejs";
-
-interface ZReportRow {
-	date: string;
-	generated_at: string;
-	generated_by: string;
-}
-
-interface DayTotals {
-	num_transactions: string;
-	total_sales: string;
-	total_tips: string;
-}
 
 async function runZReport(formData: FormData) {
 	"use server";
@@ -33,16 +21,10 @@ async function runZReport(formData: FormData) {
 	const today = new Date().toISOString().split("T")[0];
 	const generatedBy = formData.get("generated_by") as string;
 
-	const existing = await pool.query<ZReportRow>(
-		"SELECT date FROM zreport WHERE date = $1",
-		[today]
-	);
-	if (existing.rows.length > 0) return;
+	const existing = await getZReportForDate(today);
+	if (existing) return;
 
-	await pool.query(
-		"INSERT INTO zreport (date, generated_at, generated_by) VALUES ($1, NOW(), $2)",
-		[today, generatedBy]
-	);
+	await insertZReport(today, generatedBy);
 
 	revalidatePath("/manager/zreport");
 	revalidatePath("/manager/xreport");
@@ -58,31 +40,20 @@ export default async function ZReportPage() {
 	let alreadyRun = false;
 	let generatedAt: string | null = null;
 	let generatedBy: string | null = null;
-	let t: DayTotals = { num_transactions: "0", total_sales: "0", total_tips: "0" };
+	let t = { num_transactions: "0", total_sales: "0", total_tips: "0" };
 	let dbError = false;
 
 	try {
-		const existingResult = await pool.query<ZReportRow>(
-			"SELECT date, generated_at, generated_by FROM zreport WHERE date = $1",
-			[today]
-		);
-		alreadyRun = existingResult.rows.length > 0;
+		const existing = await getZReportForDate(today);
+		alreadyRun = existing !== null;
 		generatedAt = alreadyRun
-			? new Date(existingResult.rows[0].generated_at).toLocaleTimeString("en-US", {
+			? new Date(existing!.generated_at).toLocaleTimeString("en-US", {
 				hour: "numeric", minute: "2-digit", hour12: true,
 			})
 			: null;
-		generatedBy = alreadyRun ? existingResult.rows[0].generated_by : null;
+		generatedBy = alreadyRun ? existing!.generated_by : null;
 
-		const totalsResult = await pool.query<DayTotals>(`
-			SELECT
-				COUNT(*)               AS num_transactions,
-				COALESCE(SUM(cost), 0) AS total_sales,
-				COALESCE(SUM(tip), 0)  AS total_tips
-			FROM transactions
-			WHERE date::date = CURRENT_DATE
-		`);
-		t = totalsResult.rows[0];
+		t = await getDayTotals();
 	} catch (err) {
 		console.error("ZReport DB error:", err);
 		dbError = true;
@@ -179,7 +150,6 @@ export default async function ZReportPage() {
 					</Table>
 				</div>
 
-				{/* Employee Signature */}
 				<div className="rounded-lg border p-4 flex flex-col gap-1 text-sm">
 					<p className="font-medium">Manager Signature</p>
 					{alreadyRun ? (
@@ -188,7 +158,7 @@ export default async function ZReportPage() {
 							<p className="text-muted-foreground">Time: {generatedAt}</p>
 						</>
 					) : (
-						<p className="text-muted-foreground">Unsigned — generate the Z-Report to sign off on today's totals.</p>
+						<p className="text-muted-foreground">Unsigned — generate the Z-Report to sign off on today&apos;s totals.</p>
 					)}
 				</div>
 			</div>
