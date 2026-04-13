@@ -1,13 +1,11 @@
 "use client"
 
-import {updateTable} from "@/utils/db/updateTable";
 import { Checkbox } from "@/components/ui/checkbox";
-import {ColumnDef, flexRender} from "@tanstack/react-table";
+import {ColumnDef} from "@tanstack/react-table";
 import { useState } from "react";
 import {Button} from "@/components/ui/button";
 import {DeleteIcon} from "lucide-react";
 import DataTable, {DataTableMeta} from "@/components/dataTable";
-import {TableHead, TableHeader, TableRow} from "@/components/ui/table";
 import {Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel} from "@/components/ui/field";
 import {z} from "zod/v4";
@@ -81,7 +79,6 @@ export const columns: ColumnDef<MenuItem>[] = [
 					checked={checkboxState}
 					disabled={waitingForDB}
 					onCheckedChange={(value) => {
-						console.log(`menu item id ${menuItem.id} checked changed to ${value.valueOf()}`);
 						setCheckboxState(!checkboxState);
 						setWaitingForDB(true)
 						setMenuItemActive(menuItem.id, value.valueOf() as boolean).then(() => {setWaitingForDB(false)});
@@ -102,7 +99,6 @@ export const columns: ColumnDef<MenuItem>[] = [
 					onClick={() => {
 						setWaitingForDB(true);
 						deleteMenuItem(menuItem.id).then(() => {
-							console.log("delete action complete");
 							(table.options.meta as DataTableMeta).deleteRowFromState(row.index);
 							setWaitingForDB(false);
 						});
@@ -160,11 +156,9 @@ export default function MenuItemsTable({data}: {data: MenuItem[]}) {
 	});
 
 	function onAddSubmit(data: z.infer<typeof formSchema>) {
-		console.log(data);
 		pushMenuItemToDB(data);
 	}
 
-	// @ts-ignore
 	// @ts-ignore
 	return (
 		<div>
