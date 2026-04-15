@@ -239,68 +239,27 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 	// ── Order submission ────────────────────────────────────────────────────
 
 	async function handlePlaceOrder() {
+		
 		setIsSubmitting(true);
-		const orderId = v4();
-
 		try {
-			// 1. Insert the order row first — transactions and connectors have a FK on orders.id.
-			const orderRes = await fetch("/api/data?table=orders", {
+			const res = await fetch("/api/checkout", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
-					id: orderId,
-					name: displayName,
-					status: "Preparing - Customer Kiosk",
-				}),
-			});
-			if (!orderRes.ok) throw new Error("Failed to create order.");
-
-			// 2. Insert the transaction (FK child of order).
-			const txRes = await fetch("/api/data?table=transactions", {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({
-					id: v4(),
-					orderid: orderId,
-					name: displayName,
-					date: new Date().toISOString(),
-					cost: discountedTotal,
+					customerName: displayName,
+					employeeId: "0",
+					cost: totalWithTax,
 					tip: 0,
-					employeeid: 0,
+					items: cart.map((drink) => ({
+						menuItemId: drink.drinkId,
+						name: drink.displayName,
+						quantity: 1,
+						inventoryItemIds: [], // populate if you have inventory ID mapping
+					})),
 				}),
 			});
-			if (!txRes.ok) throw new Error("Failed to create transaction.");
 
-			// 3. Insert order-item connectors in parallel.
-			const connectorResults = await Promise.all(
-				cart.map((drink) => {
-					const connector: { [key: string]: unknown } = {
-						id: v4(),
-						orderid: orderId,
-						menuitemid: drink.drinkId,
-					};
-					for (const [k, v] of Object.entries(drink.toppings)) {
-						if (v) connector[k] = true;
-					}
-					return fetch("/api/data?table=order_menu_item_connector", {
-						method: "POST",
-						headers: { "Content-Type": "application/json" },
-						body: JSON.stringify(connector),
-					});
-				})
-			);
-			for (const res of connectorResults) {
-				if (!res.ok) throw new Error("Failed to create order item connector.");
-			}
-
-			// 4. Log inventory usage and decrement stock.
-			const invRes = await fetch("/api/inventory-usage", {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ menuItemIds: cart.map((d) => d.drinkId) }),
-			});
-			if (!invRes.ok) throw new Error("Failed to log inventory usage.");
-
+			if (!res.ok) throw new Error("Checkout failed.");
 			setOrderDone(true);
 		} catch (e) {
 			console.error("Order submission failed:", e);
