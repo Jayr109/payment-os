@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -24,8 +24,8 @@ import { Toggle } from "@/components/ui/toggle";
 import { Badge } from "@/components/ui/badge";
 import { Spinner } from "@/components/ui/spinner";
 import { XIcon, ShoppingCartIcon, MessageCircleIcon, SendIcon } from "lucide-react";
-import { v4 } from "uuid";
 import type { DrinkDetails } from "@/app/customer/page";
+import { TranslateWidget } from "../translation";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -46,6 +46,159 @@ interface WheelSegment {
 	discount: number;
 	color: string;
 	freeTopping?: boolean;
+}
+
+interface WeatherData {
+	temperature: number;       // °F
+	humidity: number;          // %
+	windspeed: number;         // mph
+	winddirection: number;     // degrees 0–360
+	weathercode: number;
+}
+
+// ─── Weather helpers ──────────────────────────────────────────────────────────
+
+/** WMO weather interpretation codes -> short label */
+function weatherLabel(code: number): string {
+	if (code === 0) return "Clear";
+	if (code === 1) return "Mainly Clear";
+	if (code === 2) return "Partly Cloudy";
+	if (code === 3) return "Overcast";
+	if ([45, 48].includes(code)) return "Foggy";
+	if ([51, 53, 55].includes(code)) return "Drizzle";
+	if ([61, 63, 65].includes(code)) return "Rain";
+	if ([71, 73, 75].includes(code)) return "Snow";
+	if ([80, 81, 82].includes(code)) return "Showers";
+	if ([95, 96, 99].includes(code)) return "Thunderstorm";
+	return "Unknown";
+}
+
+/** Compass direction from degrees */
+function windDir(deg: number): string {
+	const dirs = ["North", "Northeast", "East", "Southeast", "South", "Southwest", "West", "Northwest"];
+	return dirs[Math.round(deg / 45) % 8];
+}
+
+/** Convert km/h -> mph */
+function kphToMph(kph: number): number {
+	return Math.round(kph * 0.621371);
+}
+
+/** Convert Celsius -> Fahrenheit */
+function cToF(c: number): number {
+	return Math.round(c * 9 / 5 + 32);
+}
+
+// ─── Weather Bar Component ────────────────────────────────────────────────────
+
+function WeatherBar() {
+	const [weather, setWeather] = useState<WeatherData | null>(null);
+	const [time, setTime] = useState<string>("");
+	const [error, setError] = useState(false);
+
+	const fetchWeather = useCallback((lat: number, lon: number) => {
+		fetch(
+			`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
+			`&current_weather=true&hourly=relativehumidity_2m&timezone=auto&forecast_days=1`
+		)
+			.then((r) => r.json())
+			.then((json) => {
+				const cw = json.current_weather;
+				// Grab humidity for the current hour
+				const currentHour = new Date().getHours();
+				const humidity: number = json.hourly?.relativehumidity_2m?.[currentHour] ?? 0;
+				setWeather({
+					temperature: cToF(cw.temperature),
+					humidity,
+					windspeed: kphToMph(cw.windspeed),
+					winddirection: cw.winddirection,
+					weathercode: cw.weathercode,
+				});
+				setError(false);
+			})
+			.catch(() => setError(true));
+	}, []);
+
+	// Clock tick — update every second for accuracy, display HH:MM
+	useEffect(() => {
+		const tick = () => {
+			const now = new Date();
+			const h = now.getHours().toString().padStart(2, "0");
+			const m = now.getMinutes().toString().padStart(2, "0");
+			setTime(`${h}:${m}`);
+		};
+		tick();
+		const id = setInterval(tick, 1000);
+		return () => clearInterval(id);
+	}, []);
+
+	// Geolocation + initial fetch + refresh every 60 s
+	useEffect(() => {
+		let lat = 30.6280; // College Station, TX fallback
+		let lon = -96.3344;
+
+		const start = (la: number, lo: number) => {
+			lat = la; lon = lo;
+			fetchWeather(lat, lon);
+		};
+
+		navigator.geolocation?.getCurrentPosition(
+			(pos) => start(pos.coords.latitude, pos.coords.longitude),
+			()    => start(lat, lon)          // fallback on deny
+		);
+
+		const id = setInterval(() => fetchWeather(lat, lon), 60_000);
+		return () => clearInterval(id);
+	}, [fetchWeather]);
+
+	if (error) {
+		return (
+			<div className="bg-blue-800 text-blue-200 text-xs text-center py-1 px-4 shrink-0">
+				Weather unavailable
+			</div>
+		);
+	}
+
+	if (!weather) {
+		return (
+			<div className="bg-blue-800 text-blue-200 text-xs text-center py-1 px-4 shrink-0">
+				Loading weather…
+			</div>
+		);
+	}
+
+	return (
+		<div
+			className="bg-blue-800 text-blue-100 text-sm px-6 py-1.5 flex items-center justify-between gap-4 shrink-0 flex-wrap"
+			aria-label="Current weather conditions"
+		>
+			{/* Time */}
+			<span className="font-semibold tabular-nums" aria-label={`Current time: ${time}`}>
+				🕐 {time}
+			</span>
+
+			{/* Condition */}
+			<span aria-label={`Weather: ${weatherLabel(weather.weathercode)}`}>
+				{weather.weathercode === 0 ? "☀️" : weather.weathercode <= 2 ? "🌤️" : weather.weathercode === 3 ? "☁️" : weather.weathercode >= 80 ? "🌧️" : "🌦️"}
+				{" "}{weatherLabel(weather.weathercode)}
+			</span>
+
+			{/* Temperature */}
+			<span aria-label={`Temperature: ${weather.temperature} degrees Fahrenheit`}>
+				🌡️ Temperature: {weather.temperature}°F
+			</span>
+
+			{/* Humidity */}
+			<span aria-label={`Humidity: ${weather.humidity} percent`}>
+				💧Humidity: {weather.humidity}%
+			</span>
+
+			{/* Wind */}
+			<span aria-label={`Wind: ${weather.windspeed} miles per hour from the ${windDir(weather.winddirection)}`}>
+				💨 Wind: {weather.windspeed} mph {windDir(weather.winddirection)}
+			</span>
+		</div>
+	);
 }
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -201,8 +354,6 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 	// ── Wheel actions ───────────────────────────────────────────────────────
 
 	function openWheel() {
-		// Do NOT reset hasSpun/wheelResult here — preserve the spin across
-		// back-button navigation. Full reset only happens in startNewOrder().
 		setWheelOpen(true);
 	}
 
@@ -211,8 +362,6 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 		setSpinning(true);
 
 		const idx = Math.floor(Math.random() * SEG_COUNT);
-		// Pointer is fixed at top; rotating CW by R degrees brings the original angle
-		// (360 - R) % 360 under the pointer, so we need finalRotation % 360 = (360 - midAngle) % 360.
 		const targetAngle = (360 - (idx + 0.5) * SEG_ANGLE + 360) % 360;
 		const currentAngle = rotation % 360;
 		let delta = targetAngle - currentAngle;
@@ -239,7 +388,6 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 	// ── Order submission ────────────────────────────────────────────────────
 
 	async function handlePlaceOrder() {
-		
 		setIsSubmitting(true);
 		try {
 			const res = await fetch("/api/checkout", {
@@ -254,7 +402,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 						menuItemId: drink.drinkId,
 						name: drink.displayName,
 						quantity: 1,
-						inventoryItemIds: [], // populate if you have inventory ID mapping
+						inventoryItemIds: [],
 					})),
 				}),
 			});
@@ -279,7 +427,6 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 		setOrderDone(false);
 		setCheckoutOpen(false);
 		setWheelOpen(false);
-		// Re-open name dialog for the next customer
 		setGuestName("");
 		setNameInput("");
 		setNameDialogOpen(true);
@@ -362,21 +509,27 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 				</DialogContent>
 			</Dialog>
 
-			{/* Header */}
+			{/* ── Header ────────────────────────────────────────────────────────── */}
 			<header className="bg-blue-900 text-white flex items-center justify-between px-8 py-4 shadow-md shrink-0">
 				<span className="text-2xl font-semibold tracking-tight text-white">
 					Welcome, {displayName}
 				</span>
-				<div
-					className="flex items-center gap-2 text-blue-100"
-					aria-label={`${cart.length} item${cart.length !== 1 ? "s" : ""} in your order`}
-				>
-					<ShoppingCartIcon className="w-6 h-6" aria-hidden="true" />
-					<span className="text-xl font-semibold text-white">
-						{cart.length} item{cart.length !== 1 ? "s" : ""}
-					</span>
+				<div className="flex items-center gap-4">
+					<TranslateWidget />
+					<div
+						className="flex items-center gap-2 text-blue-100"
+						aria-label={`${cart.length} item${cart.length !== 1 ? "s" : ""} in your order`}
+					>
+						<ShoppingCartIcon className="w-6 h-6" aria-hidden="true" />
+						<span className="text-xl font-semibold text-white">
+							{cart.length} item{cart.length !== 1 ? "s" : ""}
+						</span>
+					</div>
 				</div>
 			</header>
+
+			{/* ── Weather Bar ───────────────────────────────────────────────────── */}
+			<WeatherBar />
 
 			{/* Main area */}
 			<div className="flex flex-1 overflow-hidden bg-background">
@@ -475,14 +628,13 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 								Free topping applied!
 							</Badge>
 						)}
-						{/* Tax row */}
 						<div className="flex justify-between items-center text-sm text-muted-foreground">
-        					<span>Tax ({(TAX_RATE * 100).toFixed(2)}%)</span>
-        					<span>${taxAmount.toFixed(2)}</span>
-    					</div>
-    					<div className="flex justify-between items-center font-bold text-lg text-foreground">
+							<span>Tax ({(TAX_RATE * 100).toFixed(2)}%)</span>
+							<span>${taxAmount.toFixed(2)}</span>
+						</div>
+						<div className="flex justify-between items-center font-bold text-lg text-foreground">
 							<span>Total</span>
-							<span>${totalWithTax.toFixed(2)}</span>  {/* ← was discountedTotal */}
+							<span>${totalWithTax.toFixed(2)}</span>
 						</div>
 						<Button
 							className="w-full py-6 text-lg bg-blue-700 hover:bg-blue-800 text-white rounded-xl"
@@ -516,7 +668,6 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 						</DrawerDescription>
 					</DrawerHeader>
 
-					{/* Scrollable toppings — constrained so footer is always visible */}
 					<div className="px-4 overflow-y-auto flex-1 pb-2">
 						<p className="text-base text-gray-600 mb-3 font-medium">
 							Choose your toppings (optional):
@@ -548,7 +699,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 							className="py-6 text-lg bg-blue-700 hover:bg-blue-800 text-white rounded-xl boarder-0 w-full"
 							onClick={addToCart}
 							aria-label={`Add ${selectedDrink?.displayName} to order for $${((selectedDrink?.cost ?? 0) + toppingCost).toFixed(2)}`}
-						>	
+						>
 							Add to Order — ${((selectedDrink?.cost ?? 0) + toppingCost).toFixed(2)}
 						</Button>
 						<DrawerClose asChild>
@@ -575,7 +726,6 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 						</DialogDescription>
 					</DialogHeader>
 
-					{/* Wheel */}
 					<div className="relative flex justify-center items-center my-2">
 						<div
 							className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1 z-10 text-3xl leading-none text-blue-800"
@@ -636,7 +786,6 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 						</svg>
 					</div>
 
-					{/* Screen-reader result announcement */}
 					<div aria-live="polite" aria-atomic="true" className="sr-only">
 						{wheelResult && (
 							wheelResult.freeTopping
@@ -724,7 +873,6 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 						</div>
 					) : (
 						<div className="flex flex-col gap-4 py-2">
-							{/* Order summary */}
 							<div className="flex flex-col gap-1.5 max-h-48 overflow-y-auto">
 								{cart.map((item, i) => (
 									<div key={i} className="flex justify-between items-center text-sm border border-border rounded-lg px-3 py-2 bg-muted">
@@ -745,14 +893,13 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 											<span>-${freeToppingDiscount.toFixed(2)}</span>
 										</div>
 									)}
-									{/* Tax row */}
 									<div className="flex justify-between text-sm text-muted-foreground">
 										<span>Tax ({(TAX_RATE * 100).toFixed(2)}%)</span>
 										<span>${taxAmount.toFixed(2)}</span>
 									</div>
 									<div className="flex justify-between font-bold text-base text-foreground mt-1">
 										<span>Total</span>
-										<span>${totalWithTax.toFixed(2)}</span>  {/* ← was discountedTotal */}
+										<span>${totalWithTax.toFixed(2)}</span>
 									</div>
 								</div>
 							</div>
@@ -783,7 +930,6 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 			{/* ── Chat Widget ────────────────────────────────────────────────────── */}
 			{!nameDialogOpen && (
 				<>
-					{/* Floating chat button */}
 					<button
 						type="button"
 						onClick={() => setChatOpen((o) => !o)}
@@ -795,7 +941,6 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 						Ask Glooby
 					</button>
 
-					{/* Chat panel */}
 					{chatOpen && (
 						<div
 							role="dialog"
@@ -804,7 +949,6 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 							className="fixed bottom-24 left-6 z-50 w-80 bg-background border border-border rounded-2xl shadow-2xl flex flex-col overflow-hidden"
 							style={{ maxHeight: "60vh" }}
 						>
-							{/* Panel header */}
 							<div className="bg-blue-900 px-4 py-3 flex items-center justify-between shrink-0">
 								<span className="text-white font-bold text-base">Glooby — Menu Assistant</span>
 								<button
@@ -817,7 +961,6 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 								</button>
 							</div>
 
-							{/* Messages */}
 							<div
 								className="flex-1 overflow-y-auto px-3 py-3 flex flex-col gap-2"
 								aria-live="polite"
@@ -848,7 +991,6 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 								<div ref={chatBottomRef} />
 							</div>
 
-							{/* Input */}
 							<div className="px-3 py-2 border-t border-border flex gap-2 shrink-0 bg-background">
 								<Input
 									value={chatInput}
