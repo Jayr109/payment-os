@@ -1,5 +1,7 @@
 "use client"
 
+import {updateTable} from "@/utils/db/updateTable";
+
 async function deleteInventoryItem(inventoryItemId: number) {
 	return fetch("/api/menuitems/delete", {
 		method: "POST",
@@ -68,6 +70,7 @@ export const columns: ColumnDef<InventoryItem>[] = [
 					onClick={() => {
 						setWaitingForDB(true);
 						deleteInventoryItem(menuItem.id).then(() => {
+							console.log("delete action complete");
 							(table.options.meta as DataTableMeta).deleteRowFromState(row.index);
 							setWaitingForDB(false);
 						});

@@ -9,9 +9,21 @@ import {
 import {
 	Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
-import { getZReportForDate, getHourlyTotals, HourlyRow } from "@/app/api/db";
+import pool from "@/lib/db";
 
 export const runtime = "nodejs";
+
+interface HourlyRow {
+	hour: Date;
+	num_transactions: string;
+	total_sales: string;
+	total_tips: string;
+}
+
+interface ZReportRow {
+	generated_at: string;
+	generated_by: string;
+}
 
 export default async function XReportPage() {
 	const session = await getServerSession(authOptions);
@@ -26,16 +38,30 @@ export default async function XReportPage() {
 	let dbError = false;
 
 	try {
-		const zReport = await getZReportForDate(today);
-		dayClosed = zReport !== null;
+		const zResult = await pool.query<ZReportRow>(
+			"SELECT generated_at, generated_by FROM zreport WHERE date = $1",
+			[today]
+		);
+		dayClosed = zResult.rows.length > 0;
 		closedAt = dayClosed
-			? new Date(zReport!.generated_at).toLocaleTimeString("en-US", {
+			? new Date(zResult.rows[0].generated_at).toLocaleTimeString("en-US", {
 				hour: "numeric", minute: "2-digit", hour12: true,
 			})
 			: null;
-		closedBy = dayClosed ? zReport!.generated_by : null;
+		closedBy = dayClosed ? zResult.rows[0].generated_by : null;
 
-		rows = await getHourlyTotals();
+		const result = await pool.query<HourlyRow>(`
+			SELECT
+				DATE_TRUNC('hour', date) AS hour,
+				COUNT(*)                 AS num_transactions,
+				COALESCE(SUM(cost), 0)   AS total_sales,
+				COALESCE(SUM(tip), 0)    AS total_tips
+			FROM transactions
+			WHERE date::date = CURRENT_DATE
+			GROUP BY hour
+			ORDER BY hour
+		`);
+		rows = result.rows;
 	} catch (err) {
 		console.error("XReport DB error:", err);
 		dbError = true;
