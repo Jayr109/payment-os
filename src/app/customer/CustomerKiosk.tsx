@@ -515,7 +515,9 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 					Welcome, {displayName}
 				</span>
 				<div className="flex items-center gap-4">
-					<TranslateWidget />
+					<div style={ {backgroundColor: 'white', padding: '5px'}}>
+						<TranslateWidget />
+					</div>
 					<div
 						className="flex items-center gap-2 text-blue-100"
 						aria-label={`${cart.length} item${cart.length !== 1 ? "s" : ""} in your order`}
