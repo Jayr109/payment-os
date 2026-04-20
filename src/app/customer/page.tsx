@@ -12,6 +12,7 @@ export default async function CustomerPage() {
 
 	try {
 		drinks = await getActiveMenuItems();
+		if (!drinks?.length) { throw new Error("No menu items found"); }
 	} catch (err) {
 		console.error("Failed to fetch menu items for customer view:", err);
 	}
