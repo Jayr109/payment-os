@@ -39,7 +39,6 @@ export default async function EmployeesPage() {
 				<DataTable columns={columns} data={employees}/>
 			</div>
 			<div className="">
-				test
 			</div>
 		</main>
 	)

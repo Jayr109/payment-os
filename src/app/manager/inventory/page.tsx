@@ -39,7 +39,6 @@ export default async function InventoryPage() {
 				<DataTable columns={columns} data={inventory}/>
 			</div>
 			<div className="">
-				test
 			</div>
 		</main>
 	)
