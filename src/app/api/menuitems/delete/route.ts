@@ -1,21 +1,8 @@
-import { updateTable } from "@/utils/db/updateTable";
-import {deleteFromTable} from "@/utils/db/delete";
+import { allowedTables, deleteRow } from '@/app/api/db';
 
-const allowedTables = new Set([
-	'incoming_shipments',
-	'inventory',
-	'menu_items',
-	'menu_items_inventory_connector',
-	'order_menu_item_connector',
-	'orders',
-	'team_members',
-	'transactions',
-	'zreport',
-]);
+export const runtime = 'nodejs';
 
-export async function POST(request: { url: string | URL; json: () => any; }) {
-	const { searchParams } = new URL(request.url);
-
+export async function POST(request: { url: string | URL; json: () => any }) {
 	try {
 		const body = await request.json();
 
@@ -23,26 +10,20 @@ export async function POST(request: { url: string | URL; json: () => any; }) {
 			return Response.json({ error: 'Request body must be a JSON object' }, { status: 400 });
 		}
 
-		const columns = Object.keys(body);
-		const values = Object.values(body);
-
-		if (columns.length === 0) {
+		if (Object.keys(body).length === 0) {
 			return Response.json({ error: 'No fields provided' }, { status: 400 });
 		}
 
-		const result = await deleteFromTable(body["tableName"], body["conditionCol"], body["conditionVal"]);
+		if (!allowedTables.has(body["tableName"])) {
+			return Response.json({ error: 'Invalid table name' }, { status: 400 });
+		}
 
-		console.log(result);
+		await deleteRow(body["tableName"], body["conditionCol"], body["conditionVal"]);
 
-		return Response.json("success", {status:201});
+		return Response.json("success", { status: 201 });
 	} catch (error: any) {
-		console.error('DB INSERT ERROR:', error);
 		return Response.json(
-			{
-				error: error.message,
-				code: error.code || null,
-				detail: error.detail || null,
-			},
+			{ error: error.message, code: error.code || null, detail: error.detail || null },
 			{ status: 500 }
 		);
 	}

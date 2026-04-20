@@ -1,27 +1,8 @@
-import { pool } from "../db";
+import { allowedTables, queryTable, insertRow } from '@/app/api/db';
 
 export const runtime = 'nodejs';
-// console.log({
-//   DB_HOST: process.env.DB_HOST,
-//   DB_USER: process.env.DB_USER,
-//   DB_NAME: process.env.DB_NAME,
-//   passwordLoaded: !!process.env.DB_PASSWORD,
-// });
 
-const allowedTables = new Set([
-  'incoming_shipments',
-  'inventory',
-  'inventory_usage',
-  'menu_items',
-  'menu_items_inventory_connector',
-  'order_menu_item_connector',
-  'orders',
-  'employees',
-  'transactions',
-  'zreport',
-]);
-
-export async function GET(request: { url: string | URL; }) {
+export async function GET(request: { url: string | URL }) {
   const { searchParams } = new URL(request.url);
   const table = searchParams.get('table') || 'inventory';
 
@@ -30,22 +11,17 @@ export async function GET(request: { url: string | URL; }) {
   }
 
   try {
-    const result = await pool.query(`SELECT * FROM ${table} LIMIT 50`);
-    return Response.json(result.rows);
+    const rows = await queryTable(table);
+    return Response.json(rows);
   } catch (error: any) {
-    console.error('DB ERROR:', error);
     return Response.json(
-      {
-        error: error.message,
-        code: error.code || null,
-        detail: error.detail || null,
-      },
+      { error: error.message, code: error.code || null, detail: error.detail || null },
       { status: 500 }
     );
   }
 }
 
-export async function POST(request: { url: string | URL; json: () => any; }) {
+export async function POST(request: { url: string | URL; json: () => any }) {
   const { searchParams } = new URL(request.url);
   const table = searchParams.get('table');
 
@@ -60,29 +36,15 @@ export async function POST(request: { url: string | URL; json: () => any; }) {
       return Response.json({ error: 'Request body must be a JSON object' }, { status: 400 });
     }
 
-    const columns = Object.keys(body);
-    const values = Object.values(body);
-
-    if (columns.length === 0) {
+    if (Object.keys(body).length === 0) {
       return Response.json({ error: 'No fields provided' }, { status: 400 });
     }
 
-    // Build a parameterized query: INSERT INTO table (col1, col2) VALUES ($1, $2) RETURNING *
-    const columnList = columns.map((c) => `"${c}"`).join(', ');
-    const paramList = columns.map((_, i) => `$${i + 1}`).join(', ');
-
-    const query = `INSERT INTO ${table} (${columnList}) VALUES (${paramList}) RETURNING *`;
-    const result = await pool.query(query, values);
-
-    return Response.json(result.rows[0], { status: 201 });
+    const row = await insertRow(table, body);
+    return Response.json(row, { status: 201 });
   } catch (error: any) {
-    console.error('DB INSERT ERROR:', error);
     return Response.json(
-      {
-        error: error.message,
-        code: error.code || null,
-        detail: error.detail || null,
-      },
+      { error: error.message, code: error.code || null, detail: error.detail || null },
       { status: 500 }
     );
   }
