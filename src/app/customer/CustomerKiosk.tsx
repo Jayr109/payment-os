@@ -403,7 +403,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 			{/* Header */}
 			<header className="bg-blue-900 text-white flex items-center justify-between px-8 py-4 shadow-md shrink-0">
 				<span className="text-2xl font-semibold tracking-tight text-white">
-					Welcome, {displayName}
+					{`Welcome, ${displayName}`}
 				</span>
 				<div
 					className="flex items-center gap-2 text-blue-100"
@@ -411,7 +411,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 				>
 					<ShoppingCartIcon className="w-6 h-6" aria-hidden="true" />
 					<span className="text-xl font-semibold text-white">
-						{cart.length} item{cart.length !== 1 ? "s" : ""}
+						<span>{`${cart.length} item${cart.length !== 1 ? "s" : ""}`}</span>
 					</span>
 				</div>
 			</header>
@@ -439,7 +439,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 										{drink.displayName}
 									</span>
 									<span className="text-blue-700 dark:text-blue-400 font-bold text-xl">
-										${drink.cost.toFixed(2)}
+										{`$${drink.cost.toFixed(2)}`}
 									</span>
 								</Button>
 							))}
@@ -482,7 +482,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 												</div>
 											)}
 											<div className="text-blue-700 dark:text-blue-400 font-semibold text-sm mt-1">
-												${item.cost.toFixed(2)}
+												{`$${item.cost.toFixed(2)}`}
 											</div>
 										</div>
 										<button
@@ -502,9 +502,9 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 					<div className="px-4 py-4 border-t border-border bg-muted flex flex-col gap-3 shrink-0">
 						{discountPercent > 0 && (
 							<div className="flex justify-between items-center text-sm">
-								<span className="text-muted-foreground line-through">${cartTotal.toFixed(2)}</span>
+								<span className="text-muted-foreground line-through">{`$${cartTotal.toFixed(2)}`}</span>
 								<Badge className="bg-green-100 text-green-800 border border-green-300 dark:bg-green-900 dark:text-green-200 dark:border-green-700 px-2">
-									{Math.round(discountPercent * 100)}% off
+									{`${Math.round(discountPercent * 100)}% off`}
 								</Badge>
 							</div>
 						)}
@@ -515,7 +515,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 						)}
 						<div className="flex justify-between items-center font-bold text-lg text-foreground">
 							<span>Total</span>
-							<span>${discountedTotal.toFixed(2)}</span>
+							<span>{`$${discountedTotal.toFixed(2)}`}</span>
 						</div>
 						<Button
 							className="w-full py-6 text-lg bg-blue-700 hover:bg-blue-800 text-white rounded-xl"
@@ -545,7 +545,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 					<DrawerHeader className="shrink-0">
 						<DrawerTitle className="text-2xl">{selectedDrink?.displayName}</DrawerTitle>
 						<DrawerDescription className="text-xl font-semibold text-blue-700">
-							${((selectedDrink?.cost ?? 0) + toppingCost).toFixed(2)}
+							{`$${((selectedDrink?.cost ?? 0) + toppingCost).toFixed(2)}`}
 						</DrawerDescription>
 					</DrawerHeader>
 
@@ -568,7 +568,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 								>
 									<span>{topping.displayName}</span>
 									<span className="text-xs text-muted-foreground">
-										+${topping.price.toFixed(2)}
+										{`+$${topping.price.toFixed(2)}`}
 									</span>
 								</Toggle>
 							))}
@@ -582,7 +582,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 							onClick={addToCart}
 							aria-label={`Add ${selectedDrink?.displayName} to order for $${((selectedDrink?.cost ?? 0) + toppingCost).toFixed(2)}`}
 						>	
-							Add to Order — ${((selectedDrink?.cost ?? 0) + toppingCost).toFixed(2)}
+							{`Add to Order — $${((selectedDrink?.cost ?? 0) + toppingCost).toFixed(2)}`}
 						</Button>
 						<DrawerClose asChild>
 							<Button size="lg" variant="outline" className="rounded-xl py-6 text-lg">
@@ -616,57 +616,70 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 						>
 							▼
 						</div>
-						<svg
-							viewBox="0 0 300 300"
-							width={280}
-							height={280}
+						{/* Rotating container holds both the SVG shapes and the HTML labels so they spin together */}
+						<div
 							style={{
+								position: "relative",
+								width: 280,
+								height: 280,
 								transform: `rotate(${rotation}deg)`,
 								transition: spinning
 									? "transform 4s cubic-bezier(0.17, 0.67, 0.12, 0.99)"
 									: "none",
 							}}
-							aria-hidden="true"
 						>
+							{/* SVG for wheel segment shapes only — translate="no" keeps Google Translate away from SVG internals */}
+							<svg
+								viewBox="0 0 300 300"
+								width={280}
+								height={280}
+								style={{ position: "absolute", top: 0, left: 0 }}
+								aria-hidden="true"
+								translate="no"
+							>
+								{WHEEL_SEGMENTS.map((seg, i) => (
+									<path
+										key={i}
+										d={segmentPath(CX, CY, R, i * SEG_ANGLE, (i + 1) * SEG_ANGLE)}
+										fill={seg.color}
+										stroke="white"
+										strokeWidth="2"
+									/>
+								))}
+								<circle cx={CX} cy={CY} r={18} fill="white" stroke="#d1d5db" strokeWidth="2" />
+							</svg>
+							{/* HTML labels — React sets innerHTML once and never touches it again,
+							    so Google Translate can freely modify the text nodes */}
 							{WHEEL_SEGMENTS.map((seg, i) => {
-								const startDeg = i * SEG_ANGLE;
-								const endDeg = (i + 1) * SEG_ANGLE;
-								const midDeg = startDeg + SEG_ANGLE / 2;
+								const midDeg = i * SEG_ANGLE + SEG_ANGLE / 2;
 								const labelPos = polarToCartesian(CX, CY, R_LABEL, midDeg);
-								const lines = seg.label.split(" ");
 								return (
-									<g key={i}>
-										<path
-											d={segmentPath(CX, CY, R, startDeg, endDeg)}
-											fill={seg.color}
-											stroke="white"
-											strokeWidth="2"
-										/>
-										<text
-											x={labelPos.x}
-											y={labelPos.y}
-											textAnchor="middle"
-											dominantBaseline="middle"
-											fontSize="11"
-											fontWeight="bold"
-											fill="#1f2937"
-											transform={`rotate(${midDeg}, ${labelPos.x}, ${labelPos.y})`}
-										>
-											{lines.map((line, li) => (
-												<tspan
-													key={li}
-													x={labelPos.x}
-													dy={li === 0 ? `-${(lines.length - 1) * 0.6}em` : "1.2em"}
-												>
-													{line}
-												</tspan>
-											))}
-										</text>
-									</g>
+									<div
+										key={i}
+										translate="yes"
+										dangerouslySetInnerHTML={{
+											__html: seg.label
+												.split(" ")
+												.map((line) => `<div>${line}</div>`)
+												.join(""),
+										}}
+										style={{
+											position: "absolute",
+											left: `${(labelPos.x / 300) * 100}%`,
+											top: `${(labelPos.y / 300) * 100}%`,
+											transform: `translate(-50%, -50%) rotate(${midDeg}deg)`,
+											fontSize: "10px",
+											fontWeight: "bold",
+											color: "#1f2937",
+											textAlign: "center",
+											lineHeight: 1.2,
+											pointerEvents: "none",
+											width: "48px",
+										}}
+									/>
 								);
 							})}
-							<circle cx={CX} cy={CY} r={18} fill="white" stroke="#d1d5db" strokeWidth="2" />
-						</svg>
+						</div>
 					</div>
 
 					{/* Screen-reader result announcement */}
@@ -682,11 +695,12 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 
 					{wheelResult && (
 						<div className="py-3 px-4 rounded-xl bg-muted border border-border text-center text-base font-semibold text-foreground">
-							{wheelResult.freeTopping
+							<span>{wheelResult.freeTopping
 								? "Free topping — applied to your order!"
 								: wheelResult.discount > 0
 									? `You got ${Math.round(wheelResult.discount * 100)}% off your order!`
 									: "Better luck next time — no discount this spin."}
+							</span>
 						</div>
 					)}
 
@@ -699,7 +713,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 								disabled={spinning}
 								aria-label="Spin the discount wheel"
 							>
-								{spinning ? <Spinner data-icon="inline-end" /> : "Spin!"}
+								{spinning ? <Spinner data-icon="inline-end" /> : <span>Spin!</span>}
 							</Button>
 						) : (
 							<Button
@@ -733,78 +747,78 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 				<DialogContent className="max-w-md" showCloseButton={!isSubmitting}>
 					<DialogHeader>
 						<DialogTitle className="text-2xl">
-							{orderDone ? "Order Placed!" : "Review Your Order"}
+							<span>{orderDone ? "Order Placed!" : "Review Your Order"}</span>
 						</DialogTitle>
 						<DialogDescription>
-							{orderDone
+							<span>{orderDone
 								? "Your order has been sent to the kitchen. Thank you!"
 								: "Confirm your items below, then place your order."}
+							</span>
 						</DialogDescription>
 					</DialogHeader>
 
-					{orderDone ? (
-						<div className="flex flex-col gap-4 py-4">
-							<p className="text-center text-base text-gray-400">
-								Order placed, please wait for your name to be called.
-							</p>
-							<Button
-								size="lg"
-								className="py-6 text-lg bg-blue-700 hover:bg-blue-800 text-white rounded-xl"
-								onClick={startNewOrder}
-							>
-								Start New Order
-							</Button>
-						</div>
-					) : (
-						<div className="flex flex-col gap-4 py-2">
-							{/* Order summary */}
-							<div className="flex flex-col gap-1.5 max-h-48 overflow-y-auto">
-								{cart.map((item, i) => (
-									<div key={i} className="flex justify-between items-center text-sm border border-border rounded-lg px-3 py-2 bg-muted">
-										<span className="text-foreground font-medium">{item.displayName}</span>
-										<span className="font-bold text-muted-foreground shrink-0 ml-2">${item.cost.toFixed(2)}</span>
+					{/* Success state — kept in DOM always, shown via CSS to avoid removeChild errors when Google Translate is active */}
+					<div className="flex flex-col gap-4 py-4" style={{display: orderDone ? undefined : 'none'}}>
+						<p className="text-center text-base text-gray-400">
+							Order placed, please wait for your name to be called.
+						</p>
+						<Button
+							size="lg"
+							className="py-6 text-lg bg-blue-700 hover:bg-blue-800 text-white rounded-xl"
+							onClick={startNewOrder}
+						>
+							Start New Order
+						</Button>
+					</div>
+					{/* Review state — kept in DOM always, hidden when done */}
+					<div className="flex flex-col gap-4 py-2" style={{display: orderDone ? 'none' : undefined}}>
+						{/* Order summary */}
+						<div className="flex flex-col gap-1.5 max-h-48 overflow-y-auto">
+							{cart.map((item, i) => (
+								<div key={i} className="flex justify-between items-center text-sm border border-border rounded-lg px-3 py-2 bg-muted">
+									<span className="text-foreground font-medium">{item.displayName}</span>
+									<span className="font-bold text-muted-foreground shrink-0 ml-2">{`$${item.cost.toFixed(2)}`}</span>
+								</div>
+							))}
+							<div className="border-t border-border pt-2 mt-1 flex flex-col gap-1">
+								{discountPercent > 0 && (
+									<div className="flex justify-between text-sm text-green-600 dark:text-green-400 font-medium">
+										<span>{`Discount (${Math.round(discountPercent * 100)}% off)`}</span>
+										<span>{`-$${(cartTotal - discountedTotal).toFixed(2)}`}</span>
 									</div>
-								))}
-								<div className="border-t border-border pt-2 mt-1 flex flex-col gap-1">
-									{discountPercent > 0 && (
-										<div className="flex justify-between text-sm text-green-600 dark:text-green-400 font-medium">
-											<span>Discount ({Math.round(discountPercent * 100)}% off)</span>
-											<span>-${(cartTotal - discountedTotal).toFixed(2)}</span>
-										</div>
-									)}
-									{hasFreeTopping && freeToppingDiscount > 0 && (
-										<div className="flex justify-between text-sm text-violet-600 dark:text-violet-400 font-medium">
-											<span>Free Topping</span>
-											<span>-${freeToppingDiscount.toFixed(2)}</span>
-										</div>
-									)}
-									<div className="flex justify-between font-bold text-base text-foreground mt-1">
-										<span>Total</span>
-										<span>${discountedTotal.toFixed(2)}</span>
+								)}
+								{hasFreeTopping && freeToppingDiscount > 0 && (
+									<div className="flex justify-between text-sm text-violet-600 dark:text-violet-400 font-medium">
+										<span>Free Topping</span>
+										<span>{`-$${freeToppingDiscount.toFixed(2)}`}</span>
 									</div>
+								)}
+								<div className="flex justify-between font-bold text-base text-foreground mt-1">
+									<span>Total</span>
+									<span>{`$${discountedTotal.toFixed(2)}`}</span>
 								</div>
 							</div>
+						</div>
 
-							<Button
-								size="lg"
-								className="py-6 text-lg bg-blue-700 hover:bg-blue-800 text-white rounded-xl"
-								onClick={handlePlaceOrder}
-								disabled={isSubmitting}
-								aria-label="Place your order"
-							>
-								{isSubmitting ? <Spinner data-icon="inline-end" /> : "Place Order"}
-							</Button>
-							<Button
-								variant="outline"
-								size="lg"
-								className="rounded-xl py-5 text-base"
-								onClick={() => setCheckoutOpen(false)}
-								disabled={isSubmitting}
+						<Button
+							size="lg"
+							className="py-6 text-lg bg-blue-700 hover:bg-blue-800 text-white rounded-xl"
+							onClick={handlePlaceOrder}
+							disabled={isSubmitting}
+							aria-label="Place your order"
+						>
+							{isSubmitting ? <Spinner data-icon="inline-end" /> : <span>Place Order</span>}
+						</Button>
+						<Button
+							variant="outline"
+							size="lg"
+							className="rounded-xl py-5 text-base"
+							onClick={() => setCheckoutOpen(false)}
+							disabled={isSubmitting}
 							>
 								Back
 							</Button>
 						</div>
-					)}
 				</DialogContent>
 			</Dialog>
 

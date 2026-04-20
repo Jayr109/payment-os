@@ -382,7 +382,7 @@ export default function CashierDashboard({drinks, employeeId} : {drinks: DrinkDe
 							disabled={isCheckoutLoading}
 						>
 							{isCheckoutLoading && <Spinner data-icon="inline-end"/>}
-							Checkout
+							<span>Checkout</span>
 						</Button>
 						<DrawerClose asChild>
 							<Button size="lg" variant="outline">Back</Button>
@@ -433,7 +433,7 @@ export default function CashierDashboard({drinks, employeeId} : {drinks: DrinkDe
 					))
 				}
 				<Item variant="outline" className="mt-auto">
-					${currCost.toFixed(2)}
+					<span key={currCost}>{`$${currCost.toFixed(2)}`}</span>
 				</Item>
 			</div>
 		</div>
