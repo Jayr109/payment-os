@@ -6,19 +6,28 @@ import { useCallback } from "react";
 export default function GoogleTranslate() {
   const handleScriptLoad = useCallback(() => {
     window.googleTranslateElementInit = () => {
-      // Initialize will be called by TranslateWidget
+      new window.google.translate.TranslateElement(
+        {
+          pageLanguage: "en",
+          autoDisplay: false,
+        },
+        "google_translate_element"
+      );
     };
 
     if (window.google?.translate?.TranslateElement) {
-      // Already loaded
+      window.googleTranslateElementInit();
     }
   }, []);
 
   return (
-    <Script
-      src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"
-      strategy="afterInteractive"
-      onLoad={handleScriptLoad}
-    />
+    <>
+      <div id="google_translate_element" suppressHydrationWarning />
+      <Script
+        src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"
+        strategy="afterInteractive"
+        onLoad={handleScriptLoad}
+      />
+    </>
   );
 }

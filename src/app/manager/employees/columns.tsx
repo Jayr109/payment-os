@@ -14,6 +14,8 @@ async function deleteInventoryItem(inventoryItemId: number) {
 	});
 }
 
+
+import { Checkbox } from "@/components/ui/checkbox";
 import { ColumnDef } from "@tanstack/react-table";
 import { useState } from "react";
 import {Button} from "@/components/ui/button";
