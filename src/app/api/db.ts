@@ -33,7 +33,8 @@ export const allowedTables = new Set([
 // ── Generic ──────────────────────────────────────────────────────────────────
 
 export async function queryTable(table: string, limit = 50): Promise<any[]> {
-  const result = await pool.query(`SELECT * FROM ${table} LIMIT $1`, [limit]);
+  if (!allowedTables.has(table)) throw new Error(`Table "${table}" is not permitted`);
+  const result = await pool.query(`SELECT * FROM "${table}" LIMIT $1`, [limit]);
   return result.rows;
 }
 

@@ -167,10 +167,10 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 				if (select && select.value && select.value !== "en") {
 					select.dispatchEvent(new Event("change"));
 				}
-			}, 150);
+			}, 300);
 			return () => clearTimeout(timer);
 		}
-	}, [nameDialogOpen, wheelOpen, checkoutOpen, customizeOpen]);
+	}, [nameDialogOpen, wheelOpen, checkoutOpen, customizeOpen, hasSpun, wheelResult]);
 
 	// ── Name entry ──────────────────────────────────────────────────────────
 
