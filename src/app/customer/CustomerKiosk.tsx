@@ -158,6 +158,20 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 		chatBottomRef.current?.scrollIntoView({ behavior: "smooth" });
 	}, [chatMessages]);
 
+	// Re-trigger Google Translate whenever a dialog/drawer opens so dynamically
+	// mounted portal content gets translated along with the rest of the page.
+	useEffect(() => {
+		if (nameDialogOpen || wheelOpen || checkoutOpen || customizeOpen) {
+			const timer = setTimeout(() => {
+				const select = document.querySelector<HTMLSelectElement>(".goog-te-combo");
+				if (select && select.value && select.value !== "en") {
+					select.dispatchEvent(new Event("change"));
+				}
+			}, 150);
+			return () => clearTimeout(timer);
+		}
+	}, [nameDialogOpen, wheelOpen, checkoutOpen, customizeOpen]);
+
 	// ── Name entry ──────────────────────────────────────────────────────────
 
 	function handleNameSubmit() {

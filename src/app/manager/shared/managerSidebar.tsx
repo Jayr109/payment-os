@@ -8,7 +8,7 @@ import {
 	SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem,
 } from "@/components/ui/sidebar"
 import {Avatar, AvatarFallback, AvatarImage} from "@/components/ui/avatar";
-import { LogOutIcon, ScrollTextIcon } from "lucide-react";
+import { HomeIcon, LogOutIcon, ScrollTextIcon } from "lucide-react";
 import Link from "next/link";
 import { useSession, signOut } from "next-auth/react";
 
@@ -24,14 +24,25 @@ export function ManagerSidebar({...props}: React.ComponentProps<typeof Sidebar>)
 			<SidebarHeader>
 				<SidebarMenu>
 					<SidebarMenuItem>
-						<SidebarMenuButton size="lg">
-							<ScrollTextIcon/>
-							<span className="text-lg">Manager View</span>
+						<SidebarMenuButton size="lg" asChild>
+							<Link href="/manager">
+								<ScrollTextIcon/>
+								<span className="text-lg">Manager View</span>
+							</Link>
 						</SidebarMenuButton>
 					</SidebarMenuItem>
 				</SidebarMenu>
 			</SidebarHeader>
 			<SidebarContent>
+				<SidebarGroup>
+					<SidebarMenu>
+						<SidebarMenuItem>
+							<SidebarMenuButton asChild>
+								<Link href="/manager"><HomeIcon className="size-4" />Home</Link>
+							</SidebarMenuButton>
+						</SidebarMenuItem>
+					</SidebarMenu>
+				</SidebarGroup>
 				<SidebarGroup>
 					<SidebarGroupLabel>Restaurant</SidebarGroupLabel>
 					<SidebarMenu>
