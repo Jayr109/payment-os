@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback, memo } from "react";
+import { TranslateWidget } from "../translation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -46,6 +47,144 @@ interface WheelSegment {
 	discount: number;
 	color: string;
 	freeTopping?: boolean;
+}
+
+// ─── Weather types & helpers ──────────────────────────────────────────────────
+
+interface WeatherData {
+	temperature: number;       // °F
+	humidity: number;          // %
+	windspeed: number;         // mph
+	winddirection: number;     // degrees 0–360
+	weathercode: number;
+}
+
+function weatherLabel(code: number): string {
+	if (code === 0) return "Clear";
+	if (code === 1) return "Mainly Clear";
+	if (code === 2) return "Partly Cloudy";
+	if (code === 3) return "Overcast";
+	if ([45, 48].includes(code)) return "Foggy";
+	if ([51, 53, 55].includes(code)) return "Drizzle";
+	if ([61, 63, 65].includes(code)) return "Rain";
+	if ([71, 73, 75].includes(code)) return "Snow";
+	if ([80, 81, 82].includes(code)) return "Showers";
+	if ([95, 96, 99].includes(code)) return "Thunderstorm";
+	return "Unknown";
+}
+
+function windDir(deg: number): string {
+	const dirs = ["North", "Northeast", "East", "Southeast", "South", "Southwest", "West", "Northwest"];
+	return dirs[Math.round(deg / 45) % 8];
+}
+
+function kphToMph(kph: number): number {
+	return Math.round(kph * 0.621371);
+}
+
+function cToF(c: number): number {
+	return Math.round(c * 9 / 5 + 32);
+}
+
+// ─── Weather Bar Component ────────────────────────────────────────────────────
+
+function WeatherBar() {
+	const [weather, setWeather] = useState<WeatherData | null>(null);
+	const [time, setTime] = useState<string>("");
+	const [error, setError] = useState(false);
+
+	const fetchWeather = useCallback((lat: number, lon: number) => {
+		fetch(
+			`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
+			`&current_weather=true&hourly=relativehumidity_2m&timezone=auto&forecast_days=1`
+		)
+			.then((r) => r.json())
+			.then((json) => {
+				const cw = json.current_weather;
+				const currentHour = new Date().getHours();
+				const humidity: number = json.hourly?.relativehumidity_2m?.[currentHour] ?? 0;
+				setWeather({
+					temperature: cToF(cw.temperature),
+					humidity,
+					windspeed: kphToMph(cw.windspeed),
+					winddirection: cw.winddirection,
+					weathercode: cw.weathercode,
+				});
+				setError(false);
+			})
+			.catch(() => setError(true));
+	}, []);
+
+	useEffect(() => {
+		const tick = () => {
+			const now = new Date();
+			const h = now.getHours().toString().padStart(2, "0");
+			const m = now.getMinutes().toString().padStart(2, "0");
+			setTime(`${h}:${m}`);
+		};
+		tick();
+		const id = setInterval(tick, 1000);
+		return () => clearInterval(id);
+	}, []);
+
+	useEffect(() => {
+		let lat = 30.6280;
+		let lon = -96.3344;
+
+		const start = (la: number, lo: number) => {
+			lat = la; lon = lo;
+			fetchWeather(lat, lon);
+		};
+
+		navigator.geolocation?.getCurrentPosition(
+			(pos) => start(pos.coords.latitude, pos.coords.longitude),
+			()    => start(lat, lon)
+		);
+
+		const id = setInterval(() => fetchWeather(lat, lon), 60_000);
+		return () => clearInterval(id);
+	}, [fetchWeather]);
+
+	if (error) {
+		return (
+			<div className="bg-blue-800 text-blue-200 text-xs text-center py-1 px-4 shrink-0">
+				Weather unavailable
+			</div>
+		);
+	}
+
+	if (!weather) {
+		return (
+			<div className="bg-blue-800 text-blue-200 text-xs text-center py-1 px-4 shrink-0">
+				Loading weather…
+			</div>
+		);
+	}
+
+	return (
+		<div
+			className="bg-blue-800 text-blue-100 text-sm px-6 py-1.5 flex items-center justify-between gap-4 shrink-0 flex-wrap"
+			aria-label="Current weather conditions"
+			translate="no"
+		>
+			<span className="font-semibold tabular-nums" aria-label={`Current time: ${time}`}>
+				🕐 {time}
+			</span>
+			<span aria-label={`Weather: ${weatherLabel(weather.weathercode)}`}>
+				{weather.weathercode === 0 ? "☀️" : weather.weathercode <= 2 ? "🌤️" : weather.weathercode === 3 ? "☁️" : weather.weathercode >= 80 ? "🌧️" : "🌦️"}
+				{" "}{weatherLabel(weather.weathercode)}
+			</span>
+			<span aria-label={`Temperature: ${weather.temperature} degrees Fahrenheit`}>
+				🌡️ Temperature: {weather.temperature}°F
+			</span>
+			<span aria-label={`Humidity: ${weather.humidity} percent`}>
+				💧Humidity: {weather.humidity}%
+			</span>
+			<span aria-label={`Wind: ${weather.windspeed} miles per hour from the ${windDir(weather.winddirection)}`}>
+				💨 Wind: {weather.windspeed} mph {windDir(weather.winddirection)}
+			</span>
+		</div>
+	);
 }
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -97,6 +236,50 @@ function segmentPath(cx: number, cy: number, r: number, startDeg: number, endDeg
 	const large = endDeg - startDeg > 180 ? 1 : 0;
 	return `M ${cx} ${cy} L ${s.x.toFixed(2)} ${s.y.toFixed(2)} A ${r} ${r} 0 ${large} 1 ${e.x.toFixed(2)} ${e.y.toFixed(2)} Z`;
 }
+
+// ─── CartItem ─────────────────────────────────────────────────────────────────
+// Memoized so React doesn't re-render it on unrelated CustomerKiosk state
+// changes (chat, wheel, dialogs) — preserving Google Translate's DOM edits.
+
+const CartItem = memo(function CartItem({
+	item,
+	index,
+	onRemove,
+}: {
+	item: OrderDrink;
+	index: number;
+	onRemove: (i: number) => void;
+}) {
+	const toppingNames = Object.entries(item.toppings)
+		.filter(([, sel]) => sel)
+		.map(([id]) => TOPPINGS.find((t) => t.toppingId === id)?.displayName)
+		.filter(Boolean);
+
+	return (
+		<div className="flex items-start gap-2 bg-muted border-2 border-border rounded-xl p-3">
+			<div className="flex-1 min-w-0">
+				<div className="font-medium text-foreground text-sm leading-tight">
+					{item.displayName}
+				</div>
+				{toppingNames.length > 0 && (
+					<div className="text-xs text-muted-foreground mt-0.5">
+						{toppingNames.join(", ")}
+					</div>
+				)}
+				<div className="text-blue-700 dark:text-blue-400 font-semibold text-sm mt-1">
+					{`$${item.cost.toFixed(2)}`}
+				</div>
+			</div>
+			<button
+				onClick={() => onRemove(index)}
+				className="shrink-0 p-1 rounded-lg text-muted-foreground hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950 focus:outline-none focus:ring-2 focus:ring-red-400"
+				aria-label={`Remove ${item.displayName} from order`}
+			>
+				<XIcon className="w-4 h-4" aria-hidden="true" />
+			</button>
+		</div>
+	);
+});
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
@@ -158,19 +341,102 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 		chatBottomRef.current?.scrollIntoView({ behavior: "smooth" });
 	}, [chatMessages]);
 
-	// Re-trigger Google Translate whenever a dialog/drawer opens so dynamically
-	// mounted portal content gets translated along with the rest of the page.
-	useEffect(() => {
-		if (nameDialogOpen || wheelOpen || checkoutOpen || customizeOpen) {
-			const timer = setTimeout(() => {
-				const select = document.querySelector<HTMLSelectElement>(".goog-te-combo");
-				if (select && select.value && select.value !== "en") {
-					select.dispatchEvent(new Event("change"));
-				}
-			}, 300);
-			return () => clearTimeout(timer);
+	// Find the Google Translate combo select, searching same-origin iframes as a
+	// fallback because some GT configurations render the toolbar inside an iframe.
+	function findGTSelect() {
+		const direct = document.querySelector<HTMLSelectElement>(".goog-te-combo");
+		if (direct) return direct;
+		for (const frame of Array.from(document.querySelectorAll("iframe"))) {
+			try {
+				const found = frame.contentDocument?.querySelector<HTMLSelectElement>(".goog-te-combo");
+				if (found) return found;
+			} catch { /* cross-origin iframe — skip */ }
 		}
-	}, [nameDialogOpen, wheelOpen, checkoutOpen, customizeOpen, hasSpun, wheelResult]);
+		return null;
+	}
+
+	// Switch GT to "en" then back to the active language, forcing a full DOM
+	// re-scan. The 500ms inner delay gives GT enough time to fully revert all
+	// <font> wrappers before we switch back (350ms was sometimes too short for
+	// complex modal content on slower connections).
+	function retranslate(delay = 400) {
+		const allTimers: ReturnType<typeof setTimeout>[] = [];
+		allTimers.push(
+			setTimeout(() => {
+				const select = findGTSelect();
+				let lang = select?.value ?? "";
+				if (!lang || lang === "en") {
+					const match = document.cookie.match(/googtrans=\/[a-z-]+\/([a-z-]+)/i);
+					lang = match?.[1] ?? "";
+				}
+				if (!lang || lang === "en") return;
+				document.cookie = `googtrans=/en/en; path=/`;
+				if (select) {
+					select.value = "en";
+					select.dispatchEvent(new Event("change", { bubbles: true }));
+				}
+				allTimers.push(
+					setTimeout(() => {
+						document.cookie = `googtrans=/en/${lang}; path=/`;
+						if (select) {
+							select.value = lang;
+							select.dispatchEvent(new Event("change", { bubbles: true }));
+						}
+					}, 500)
+				);
+			}, delay)
+		);
+		return () => allTimers.forEach(clearTimeout);
+	}
+
+	// biome-ignore lint/correctness/useExhaustiveDependencies: retranslate is stable
+	useEffect(() => {
+		if (nameDialogOpen || checkoutOpen || customizeOpen) {
+			return retranslate(400);
+		}
+	}, [nameDialogOpen, checkoutOpen, customizeOpen]);
+
+	// Wheel dialog: retranslate when it opens. Multiple attempts at increasing
+	// delays because the dialog animation (100ms) and GT's full revert cycle
+	// (350ms inner delay) mean early calls can race. Later calls catch slow networks.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: retranslate is stable
+	useEffect(() => {
+		if (!wheelOpen) return;
+		const cleanups = [
+			retranslate(0),
+			retranslate(500),
+			retranslate(1100),
+			retranslate(2200),
+			retranslate(3800),
+		];
+		return () => cleanups.forEach((fn) => fn?.());
+	}, [wheelOpen]);
+
+	// Retranslate on every spinning state change — both when spin starts AND when
+	// it stops (removing the guard so stop is not skipped).
+	// biome-ignore lint/correctness/useExhaustiveDependencies: retranslate is stable
+	useEffect(() => {
+		const cleanups = [retranslate(100), retranslate(600)];
+		return () => cleanups.forEach((fn) => fn?.());
+	}, [spinning]);
+
+	// Retranslate when wheel result is revealed.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: retranslate is stable
+	useEffect(() => {
+		if (!hasSpun && !wheelResult) return;
+		const cleanups = [retranslate(100), retranslate(500), retranslate(1100)];
+		return () => cleanups.forEach((fn) => fn?.());
+	}, [wheelResult, hasSpun]);
+
+	// Cart: retranslate at multiple delays so newly-added item names and toppings
+	// are translated even if the DOM update finishes after the first attempt.
+	// Start at 100ms (DOM is ready after useEffect) and stagger to cover slow GT.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: retranslate is stable
+	useEffect(() => {
+		if (cart.length === 0) return;
+		const cleanups = [retranslate(100), retranslate(600), retranslate(1400), retranslate(2500)];
+		return () => cleanups.forEach((fn) => fn?.());
+	}, [cart]);
 
 	// ── Name entry ──────────────────────────────────────────────────────────
 
@@ -203,11 +469,13 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 		setToppingCost(0);
 	}
 
-	function removeFromCart(index: number) {
-		const item = cart[index];
-		setCartTotal((prev) => prev - item.cost);
-		setCart((prev) => prev.toSpliced(index, 1));
-	}
+	const removeFromCart = useCallback((index: number) => {
+		setCart((prev) => {
+			const item = prev[index];
+			if (item) setCartTotal((t) => t - item.cost);
+			return prev.toSpliced(index, 1);
+		});
+	}, []);
 
 	// ── Wheel actions ───────────────────────────────────────────────────────
 
@@ -417,18 +685,24 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 			{/* Header */}
 			<header className="bg-blue-900 text-white flex items-center justify-between px-8 py-4 shadow-md shrink-0">
 				<span className="text-2xl font-semibold tracking-tight text-white">
-					{`Welcome, ${displayName}`}
+					Welcome, <span translate="no">{displayName}</span>
 				</span>
-				<div
-					className="flex items-center gap-2 text-blue-100"
-					aria-label={`${cart.length} item${cart.length !== 1 ? "s" : ""} in your order`}
-				>
-					<ShoppingCartIcon className="w-6 h-6" aria-hidden="true" />
-					<span className="text-xl font-semibold text-white">
-						<span>{`${cart.length} item${cart.length !== 1 ? "s" : ""}`}</span>
-					</span>
+				<div className="flex items-center gap-4">
+					<TranslateWidget />
+					<div
+						className="flex items-center gap-2 text-blue-100"
+						aria-label={`${cart.length} item${cart.length !== 1 ? "s" : ""} in your order`}
+					>
+						<ShoppingCartIcon className="w-6 h-6" aria-hidden="true" />
+						<span className="text-xl font-semibold text-white">
+							{cart.length} item{cart.length !== 1 ? "s" : ""}
+						</span>
+					</div>
 				</div>
 			</header>
+
+			{/* Weather Bar */}
+			<WeatherBar />
 
 			{/* Main area */}
 			<div className="flex flex-1 overflow-hidden bg-background">
@@ -476,39 +750,9 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 								No items yet — tap a drink to add it!
 							</p>
 						) : (
-							cart.map((item, i) => {
-								const toppingNames = Object.entries(item.toppings)
-									.filter(([, sel]) => sel)
-									.map(([id]) => TOPPINGS.find((t) => t.toppingId === id)?.displayName)
-									.filter(Boolean);
-								return (
-									<div
-										key={i}
-										className="flex items-start gap-2 bg-muted border-2 border-border rounded-xl p-3"
-									>
-										<div className="flex-1 min-w-0">
-											<div className="font-medium text-foreground text-sm leading-tight">
-												{item.displayName}
-											</div>
-											{toppingNames.length > 0 && (
-												<div className="text-xs text-muted-foreground mt-0.5">
-													{toppingNames.join(", ")}
-												</div>
-											)}
-											<div className="text-blue-700 dark:text-blue-400 font-semibold text-sm mt-1">
-												{`$${item.cost.toFixed(2)}`}
-											</div>
-										</div>
-										<button
-											onClick={() => removeFromCart(i)}
-											className="shrink-0 p-1 rounded-lg text-muted-foreground hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950 focus:outline-none focus:ring-2 focus:ring-red-400"
-											aria-label={`Remove ${item.displayName} from order`}
-										>
-											<XIcon className="w-4 h-4" aria-hidden="true" />
-										</button>
-									</div>
-								);
-							})
+							cart.map((item, i) => (
+								<CartItem key={i} item={item} index={i} onRemove={removeFromCart} />
+							))
 						)}
 					</div>
 
@@ -643,13 +887,12 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 							}}
 						>
 							{/* SVG for wheel segment shapes only — translate="no" keeps Google Translate away from SVG internals */}
+							<div translate="no" style={{ position: "absolute", top: 0, left: 0 }}>
 							<svg
 								viewBox="0 0 300 300"
 								width={280}
 								height={280}
-								style={{ position: "absolute", top: 0, left: 0 }}
 								aria-hidden="true"
-								translate="no"
 							>
 								{WHEEL_SEGMENTS.map((seg, i) => (
 									<path
@@ -662,6 +905,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 								))}
 								<circle cx={CX} cy={CY} r={18} fill="white" stroke="#d1d5db" strokeWidth="2" />
 							</svg>
+							</div>
 							{/* HTML labels — React sets innerHTML once and never touches it again,
 							    so Google Translate can freely modify the text nodes */}
 							{WHEEL_SEGMENTS.map((seg, i) => {

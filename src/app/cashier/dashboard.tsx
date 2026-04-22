@@ -75,10 +75,9 @@ const checkoutFormSchema = z.object({
 		.string()
 		.min(3, "Customer name must be at least 3 charcaters.")
 		.max(64, "Customer name must not exceed 64 characters."),
-	tip: z.coerce
-		.number({ invalid_type_error: "Tip must be a number." })
-		.min(0, "Tip cannot be negative.")
-		.default(0),
+	tip: z
+		.number({ error: "Tip must be a number." })
+		.min(0, "Tip cannot be negative."),
 })
 
 async function pushDrinkConnectorToDB(drink: OrderDrink, orderId: string): Promise<boolean> {

@@ -8,6 +8,7 @@ import {SidebarProvider} from "@/components/ui/sidebar";
 import NextAuthSessionProvider from "@/components/sessionProvider";
 
 import GoogleTranslate from "./translation/GoogleTranslate";
+import TranslatePatch from "@/components/translatePatch";
 
 const inter = Inter({subsets:['latin'],variable:'--font-sans'});
 
@@ -28,6 +29,7 @@ export default function RootLayout({children,}: Readonly<{children: React.ReactN
 				<head/>
 				<body suppressHydrationWarning className="h-screen flex flex-col overflow-auto flex-1">
 					<GoogleTranslate/>
+					<TranslatePatch/>
 					<ThemeProvider
 						attribute="class"
 						defaultTheme="system"
