@@ -412,10 +412,10 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 		return () => cleanups.forEach((fn) => fn?.());
 	}, [wheelOpen]);
 
-	// Retranslate on every spinning state change — both when spin starts AND when
-	// it stops (removing the guard so stop is not skipped).
+	// Retranslate when spin stops so newly-revealed result text gets translated.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: retranslate is stable
 	useEffect(() => {
+		if (spinning) return;
 		const cleanups = [retranslate(100), retranslate(600)];
 		return () => cleanups.forEach((fn) => fn?.());
 	}, [spinning]);
