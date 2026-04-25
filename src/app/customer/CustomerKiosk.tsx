@@ -292,6 +292,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 	// Cart
 	const [cart, setCart] = useState<OrderDrink[]>([]);
 	const [cartTotal, setCartTotal] = useState(0);
+	const [cartAnnouncement, setCartAnnouncement] = useState("");
 
 	// Drink customization drawer
 	const [customizeOpen, setCustomizeOpen] = useState(false);
@@ -321,6 +322,9 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 	const [chatInput, setChatInput] = useState("");
 	const [chatLoading, setChatLoading] = useState(false);
 	const chatBottomRef = useRef<HTMLDivElement>(null);
+	const customizeTitleRef = useRef<HTMLHeadingElement>(null);
+	const wheelTitleRef = useRef<HTMLHeadingElement>(null);
+	const checkoutTitleRef = useRef<HTMLHeadingElement>(null);
 
 	const freeToppingDiscount = hasFreeTopping
 		? (() => {
@@ -340,6 +344,40 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 	useEffect(() => {
 		chatBottomRef.current?.scrollIntoView({ behavior: "smooth" });
 	}, [chatMessages]);
+
+	// When dialogs/drawers open, move keyboard + screen-reader focus into them.
+	// shadcn auto-focuses the close button, but Narrator reads the focused
+	// element best when it's the title heading.
+	useEffect(() => {
+		if (!customizeOpen) return;
+		const id = setTimeout(() => customizeTitleRef.current?.focus(), 100);
+		return () => clearTimeout(id);
+	}, [customizeOpen]);
+	useEffect(() => {
+		if (!wheelOpen) return;
+		const id = setTimeout(() => wheelTitleRef.current?.focus(), 100);
+		return () => clearTimeout(id);
+	}, [wheelOpen]);
+	useEffect(() => {
+		if (!checkoutOpen) return;
+		const id = setTimeout(() => checkoutTitleRef.current?.focus(), 100);
+		return () => clearTimeout(id);
+	}, [checkoutOpen]);
+
+	// Sync <html lang> with the active Google Translate target so screen readers
+	// switch to the matching pronunciation/voice rules.
+	useEffect(() => {
+		const syncLang = () => {
+			const match = document.cookie.match(/googtrans=\/[a-z-]+\/([a-z-]+)/i);
+			const lang = match?.[1] ?? "en";
+			if (document.documentElement.lang !== lang) {
+				document.documentElement.lang = lang;
+			}
+		};
+		syncLang();
+		const id = setInterval(syncLang, 1500);
+		return () => clearInterval(id);
+	}, []);
 
 	// Find the Google Translate combo select, searching same-origin iframes as a
 	// fallback because some GT configurations render the toolbar inside an iframe.
@@ -485,11 +523,15 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 	function addToCart() {
 		if (!selectedDrink) return;
 		const totalItemCost = selectedDrink.cost + toppingCost;
+		const newCount = cart.length + 1;
 		setCart((prev) => [
 			...prev,
 			{ ...selectedDrink, cost: totalItemCost, toppings: { ...currToppings } },
 		]);
 		setCartTotal((prev) => prev + totalItemCost);
+		setCartAnnouncement(
+			`${selectedDrink.displayName} added to your order. ${newCount} item${newCount !== 1 ? "s" : ""} in your order.`
+		);
 		setCustomizeOpen(false);
 		setCurrToppings({});
 		setToppingCost(0);
@@ -498,7 +540,13 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 	const removeFromCart = useCallback((index: number) => {
 		setCart((prev) => {
 			const item = prev[index];
-			if (item) setCartTotal((t) => t - item.cost);
+			if (item) {
+				setCartTotal((t) => t - item.cost);
+				const newCount = prev.length - 1;
+				setCartAnnouncement(
+					`${item.displayName} removed from your order. ${newCount} item${newCount !== 1 ? "s" : ""} in your order.`
+				);
+			}
 			return prev.toSpliced(index, 1);
 		});
 	}, []);
@@ -671,6 +719,22 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 
 	return (
 		<div className="flex flex-col h-full overflow-hidden bg-background">
+			{/* Skip link — only visible when focused */}
+			<a
+				href="#kiosk-menu"
+				className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2 focus:bg-blue-700 focus:text-white focus:rounded-lg focus:outline focus:outline-3 focus:outline-amber-400"
+			>
+				Skip to menu
+			</a>
+
+			{/* Page heading — visually hidden but read by screen readers */}
+			<h1 className="sr-only">Boba kiosk — order your drink</h1>
+
+			{/* Cart change announcements for screen readers */}
+			<div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+				{cartAnnouncement}
+			</div>
+
 			{/* ── Name Entry Dialog ──────────────────────────────────────────────── */}
 			<Dialog open={nameDialogOpen} onOpenChange={() => {}}>
 				<DialogContent className="max-w-sm" showCloseButton={false}>
@@ -743,7 +807,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 			{/* Main area */}
 			<div className="flex flex-1 overflow-hidden bg-background">
 				{/* Menu grid */}
-				<main className="flex-1 overflow-y-auto p-6 bg-background" aria-label="Menu">
+				<main id="kiosk-menu" className="flex-1 overflow-y-auto p-6 bg-background" aria-label="Menu">
 					<h2 className="text-2xl font-semibold text-foreground mb-4">Our Menu</h2>
 					{drinks.length === 0 ? (
 						<p className="text-center text-muted-foreground text-xl mt-20">
@@ -837,7 +901,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 			>
 				<DrawerContent className="flex flex-col max-h-[90vh]">
 					<DrawerHeader className="shrink-0">
-						<DrawerTitle className="text-2xl">{selectedDrink?.displayName}</DrawerTitle>
+						<DrawerTitle ref={customizeTitleRef} tabIndex={-1} className="text-2xl outline-none">{selectedDrink?.displayName}</DrawerTitle>
 						<DrawerDescription className="text-xl font-semibold text-blue-700">
 							{`$${((selectedDrink?.cost ?? 0) + toppingCost).toFixed(2)}`}
 						</DrawerDescription>
@@ -845,27 +909,35 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 
 					{/* Scrollable toppings — constrained so footer is always visible */}
 					<div className="px-4 overflow-y-auto flex-1 pb-2">
-						<p className="text-base text-gray-600 mb-3 font-medium">
-							Choose your toppings (optional):
-						</p>
-						<div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
-							{TOPPINGS.map((topping) => (
-								<Toggle
-									key={topping.toppingId}
-									variant="outline"
-									className="py-6 text-base flex flex-col gap-1 rounded-xl h-auto"
-									aria-label={`${topping.displayName}, add $${topping.price.toFixed(2)}`}
-									onPressedChange={(pressed) => {
-										setCurrToppings((prev) => ({ ...prev, [topping.toppingId]: pressed }));
-										setToppingCost((prev) => pressed ? prev + topping.price : prev - topping.price);
-									}}
-								>
-									<span>{topping.displayName}</span>
-									<span className="text-xs text-muted-foreground">
-										{`+$${topping.price.toFixed(2)}`}
-									</span>
-								</Toggle>
-							))}
+						<fieldset className="border-0 p-0 m-0">
+							<legend className="text-base text-gray-600 mb-3 font-medium">
+								Choose your toppings (optional):
+							</legend>
+							<div className="grid grid-cols-3 sm:grid-cols-4 gap-3" role="group">
+								{TOPPINGS.map((topping) => (
+									<Toggle
+										key={topping.toppingId}
+										variant="outline"
+										className="py-6 text-base flex flex-col gap-1 rounded-xl h-auto"
+										aria-label={`${topping.displayName}, add $${topping.price.toFixed(2)}`}
+										onPressedChange={(pressed) => {
+											setCurrToppings((prev) => ({ ...prev, [topping.toppingId]: pressed }));
+											setToppingCost((prev) => pressed ? prev + topping.price : prev - topping.price);
+										}}
+									>
+										<span>{topping.displayName}</span>
+										<span className="text-xs text-muted-foreground">
+											{`+$${topping.price.toFixed(2)}`}
+										</span>
+									</Toggle>
+								))}
+							</div>
+						</fieldset>
+						{/* Live total announcement for screen readers */}
+						<div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+							{customizeOpen && selectedDrink
+								? `Current total: $${((selectedDrink.cost ?? 0) + toppingCost).toFixed(2)}`
+								: ""}
 						</div>
 					</div>
 
@@ -894,7 +966,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 			>
 				<DialogContent className="max-w-lg" showCloseButton={!spinning}>
 					<DialogHeader>
-						<DialogTitle className="text-2xl font-bold text-center">
+						<DialogTitle ref={wheelTitleRef} tabIndex={-1} className="text-2xl font-bold text-center outline-none">
 							Spin for a Discount!
 						</DialogTitle>
 						<DialogDescription className="text-center text-base">
@@ -1050,7 +1122,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 			>
 				<DialogContent className="max-w-md" showCloseButton={!isSubmitting}>
 					<DialogHeader>
-						<DialogTitle className="text-2xl">
+						<DialogTitle ref={checkoutTitleRef} tabIndex={-1} className="text-2xl outline-none">
 							<span>{orderDone ? "Order Placed!" : "Review Your Order"}</span>
 						</DialogTitle>
 						<DialogDescription>
@@ -1063,6 +1135,9 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 
 					{/* Success state — kept in DOM always, shown via CSS to avoid removeChild errors when Google Translate is active */}
 					<div className="flex flex-col gap-4 py-4" style={{display: orderDone ? undefined : 'none'}}>
+						<div role="status" aria-live="assertive" aria-atomic="true" className="sr-only">
+							{orderDone ? "Order placed. Please wait for your name to be called." : ""}
+						</div>
 						<p className="text-center text-base text-gray-400">
 							Order placed, please wait for your name to be called.
 						</p>
