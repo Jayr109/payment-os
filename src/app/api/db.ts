@@ -38,13 +38,22 @@ export async function queryTable(table: string, limit = 50): Promise<any[]> {
   return result.rows;
 }
 
+const IDENT_RE = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
+function assertIdent(s: string, kind: string): void {
+  if (typeof s !== 'string' || !IDENT_RE.test(s)) {
+    throw new Error(`Invalid ${kind} identifier`);
+  }
+}
+
 export async function insertRow(table: string, data: Record<string, unknown>): Promise<any> {
+  if (!allowedTables.has(table)) throw new Error(`Table "${table}" is not permitted`);
   const columns = Object.keys(data);
+  for (const c of columns) assertIdent(c, 'column');
   const values = Object.values(data);
   const columnList = columns.map((c) => `"${c}"`).join(', ');
   const paramList = columns.map((_, i) => `$${i + 1}`).join(', ');
   const result = await pool.query(
-    `INSERT INTO ${table} (${columnList}) VALUES (${paramList}) RETURNING *`,
+    `INSERT INTO "${table}" (${columnList}) VALUES (${paramList}) RETURNING *`,
     values
   );
   return result.rows[0];
@@ -57,8 +66,12 @@ export async function updateRow(
   conditionCol: string,
   conditionVal: string
 ): Promise<void> {
+  if (!allowedTables.has(tableName)) throw new Error(`Table "${tableName}" is not permitted`);
+  assertIdent(colToUpdate, 'column');
+  assertIdent(conditionCol, 'column');
   await pool.query(
-    `UPDATE ${tableName} SET ${colToUpdate} = ${newValue} WHERE ${conditionCol} = ${conditionVal}`
+    `UPDATE "${tableName}" SET "${colToUpdate}" = $1 WHERE "${conditionCol}" = $2`,
+    [newValue, conditionVal]
   );
 }
 
@@ -67,7 +80,9 @@ export async function deleteRow(
   conditionCol: string,
   conditionVal: string
 ): Promise<void> {
-  await pool.query(`DELETE FROM ${tableName} WHERE "${conditionCol}" = $1`, [conditionVal]);
+  if (!allowedTables.has(tableName)) throw new Error(`Table "${tableName}" is not permitted`);
+  assertIdent(conditionCol, 'column');
+  await pool.query(`DELETE FROM "${tableName}" WHERE "${conditionCol}" = $1`, [conditionVal]);
 }
 
 // ── Menu Items ────────────────────────────────────────────────────────────────

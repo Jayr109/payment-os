@@ -15,12 +15,11 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table"
-import {useState} from "react";
+import {useEffect, useState} from "react";
 import {Button} from "@/components/ui/button";
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {Field, FieldGroup} from "@/components/ui/field";
 import {Input} from "@/components/ui/input";
-import {useForm} from "react-hook-form";
 
 export interface DataTableMeta {
 	deleteRowFromState: (rowIndex: number) => void;
@@ -35,9 +34,11 @@ export default function DataTable<TData, TValue>({
 	columns,
 	data,
 }: DataTableProps<TData, TValue>) {
-	const form = useForm();
-
 	const [stateData, setData] = useState(data);
+
+	useEffect(() => {
+		setData(data);
+	}, [data]);
 
 	const table = useReactTable({
 		data: stateData,
@@ -45,7 +46,7 @@ export default function DataTable<TData, TValue>({
 		getCoreRowModel: getCoreRowModel(),
 		meta: {
 			deleteRowFromState: (index: number) => {
-				setData(data.toSpliced(index, 1));
+				setData((prev) => prev.toSpliced(index, 1));
 			}
 		}
 	});

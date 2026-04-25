@@ -2,6 +2,9 @@ import ManagerHeader from "@/app/manager/shared/managerHeader";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
 import MenuItemsTable, { MenuItem } from "@/app/manager/menuitems/columns";
 import { queryTable } from "@/app/api/db";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/app/api/auth/[...nextauth]/route";
+import { redirect } from "next/navigation";
 
 async function getMenuItems(): Promise<MenuItem[]> {
 	const rows = await queryTable('menu_items');
@@ -9,6 +12,9 @@ async function getMenuItems(): Promise<MenuItem[]> {
 }
 
 export default async function MenuItemsPage() {
+	const session = await getServerSession(authOptions);
+	if (!session) redirect("/login?callbackUrl=/manager/menuitems");
+
 	const menuItems = await getMenuItems();
 
 	return (

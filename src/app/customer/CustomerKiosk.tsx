@@ -24,7 +24,7 @@ import {
 import { Toggle } from "@/components/ui/toggle";
 import { Badge } from "@/components/ui/badge";
 import { Spinner } from "@/components/ui/spinner";
-import { XIcon, ShoppingCartIcon, MessageCircleIcon, SendIcon } from "lucide-react";
+import { XIcon, ShoppingCartIcon, MessageCircleIcon, SendIcon, RefreshCwIcon } from "lucide-react";
 import { v4 } from "uuid";
 import type { DrinkDetails } from "@/app/customer/page";
 
@@ -332,7 +332,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 			return prices.length > 0 ? Math.min(...prices) : 0;
 		})()
 		: 0;
-	const discountedTotal = cartTotal * (1 - discountPercent) - freeToppingDiscount;
+	const discountedTotal = Math.max(0, cartTotal * (1 - discountPercent) - freeToppingDiscount);
 	const displayName = guestName || customerName;
 
 	// Auto-scroll chat to bottom on new messages
@@ -356,11 +356,24 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 	}
 
 	// Switch GT to "en" then back to the active language, forcing a full DOM
-	// re-scan. The 500ms inner delay gives GT enough time to fully revert all
-	// <font> wrappers before we switch back (350ms was sometimes too short for
-	// complex modal content on slower connections).
-	function retranslate(delay = 400) {
+	// re-scan. The inner delay must be long enough for GT to fully revert all
+	// <font> wrappers before we switch back, otherwise the second event is a
+	// no-op and the new content stays English. 350ms is the minimum that
+	// reliably works on slower connections.
+	function retranslate(delay = 100) {
 		const allTimers: ReturnType<typeof setTimeout>[] = [];
+		let savedLang = "";
+		let togglePhase: "idle" | "switched-to-en" = "idle";
+		const restore = () => {
+			if (togglePhase !== "switched-to-en" || !savedLang) return;
+			document.cookie = `googtrans=/en/${savedLang}; path=/`;
+			const sel = findGTSelect();
+			if (sel) {
+				sel.value = savedLang;
+				sel.dispatchEvent(new Event("change", { bubbles: true }));
+			}
+			togglePhase = "idle";
+		};
 		allTimers.push(
 			setTimeout(() => {
 				const select = findGTSelect();
@@ -370,31 +383,38 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 					lang = match?.[1] ?? "";
 				}
 				if (!lang || lang === "en") return;
+				savedLang = lang;
 				document.cookie = `googtrans=/en/en; path=/`;
 				if (select) {
 					select.value = "en";
 					select.dispatchEvent(new Event("change", { bubbles: true }));
 				}
+				togglePhase = "switched-to-en";
 				allTimers.push(
 					setTimeout(() => {
-						document.cookie = `googtrans=/en/${lang}; path=/`;
-						if (select) {
-							select.value = lang;
-							select.dispatchEvent(new Event("change", { bubbles: true }));
-						}
-					}, 500)
+						restore();
+					}, 350)
 				);
 			}, delay)
 		);
-		return () => allTimers.forEach(clearTimeout);
+		return () => {
+			allTimers.forEach(clearTimeout);
+			// If cleanup runs after we've toggled to English but before the
+			// restore timer fires, restore synchronously so the page doesn't
+			// get stuck in English.
+			restore();
+		};
 	}
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: retranslate is stable
 	useEffect(() => {
-		if (nameDialogOpen || checkoutOpen || customizeOpen) {
+		// customizeOpen drawer has only static topping names that GT translates
+		// naturally on first open — toggling here just causes a visible flicker
+		// back to English while the drawer animates in.
+		if (nameDialogOpen || checkoutOpen) {
 			return retranslate(400);
 		}
-	}, [nameDialogOpen, checkoutOpen, customizeOpen]);
+	}, [nameDialogOpen, checkoutOpen]);
 
 	// Wheel dialog: retranslate when it opens. Multiple attempts at increasing
 	// delays because the dialog animation (100ms) and GT's full revert cycle
@@ -402,13 +422,9 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 	// biome-ignore lint/correctness/useExhaustiveDependencies: retranslate is stable
 	useEffect(() => {
 		if (!wheelOpen) return;
-		const cleanups = [
-			retranslate(0),
-			retranslate(500),
-			retranslate(1100),
-			retranslate(2200),
-			retranslate(3800),
-		];
+		// One call after dialog mounts, one fallback for slow networks.
+		// Spaced > one full cycle (~500ms) apart so they don't overlap.
+		const cleanups = [retranslate(150), retranslate(1200)];
 		return () => cleanups.forEach((fn) => fn?.());
 	}, [wheelOpen]);
 
@@ -416,8 +432,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 	// biome-ignore lint/correctness/useExhaustiveDependencies: retranslate is stable
 	useEffect(() => {
 		if (spinning) return;
-		const cleanups = [retranslate(100), retranslate(600)];
-		return () => cleanups.forEach((fn) => fn?.());
+		return retranslate(150);
 	}, [spinning]);
 
 	// Retranslate when wheel result is revealed.
@@ -434,9 +449,20 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 	// biome-ignore lint/correctness/useExhaustiveDependencies: retranslate is stable
 	useEffect(() => {
 		if (cart.length === 0) return;
-		const cleanups = [retranslate(100), retranslate(600), retranslate(1400), retranslate(2500)];
+		const cleanups = [retranslate(150), retranslate(1200)];
 		return () => cleanups.forEach((fn) => fn?.());
 	}, [cart]);
+
+	// Cart sidebar discount badges ("Free topping applied!", "X% off") appear
+	// when the wheel result lands. These state changes do not touch `cart`,
+	// so the cart effect above misses them. Stagger calls long enough to cover
+	// the wheel-close → cart-sidebar-render path on slow GT loads.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: retranslate is stable
+	useEffect(() => {
+		if (!hasFreeTopping && discountPercent === 0) return;
+		const cleanups = [retranslate(150), retranslate(1200)];
+		return () => cleanups.forEach((fn) => fn?.());
+	}, [hasFreeTopping, discountPercent]);
 
 	// ── Name entry ──────────────────────────────────────────────────────────
 
@@ -689,6 +715,16 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 				</span>
 				<div className="flex items-center gap-4">
 					<TranslateWidget />
+					<button
+						type="button"
+						onClick={() => retranslate(0)}
+						translate="no"
+						aria-label="Refresh translation for items added to your order"
+						className="flex items-center gap-1 px-3 py-1.5 rounded-lg border-2 border-white bg-blue-700 hover:bg-blue-600 text-white text-sm font-semibold focus:outline-none focus:ring-3 focus:ring-amber-400 focus:ring-offset-2 focus:ring-offset-blue-900"
+					>
+						<RefreshCwIcon className="w-4 h-4" aria-hidden="true" />
+						<span>Refresh</span>
+					</button>
 					<div
 						className="flex items-center gap-2 text-blue-100"
 						aria-label={`${cart.length} item${cart.length !== 1 ? "s" : ""} in your order`}
@@ -866,6 +902,18 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 						</DialogDescription>
 					</DialogHeader>
 
+					<div className="flex justify-center">
+						<button
+							type="button"
+							onClick={() => retranslate(0)}
+							aria-label="Refresh translation of wheel labels"
+							className="flex items-center gap-1 px-3 py-1.5 rounded-lg border-2 border-blue-700 bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold focus:outline-none focus:ring-3 focus:ring-amber-400 focus:ring-offset-2"
+						>
+							<RefreshCwIcon className="w-4 h-4" aria-hidden="true" />
+							<span>Refresh translation</span>
+						</button>
+					</div>
+
 					{/* Wheel */}
 					<div className="relative flex justify-center items-center my-2">
 						<div
@@ -915,12 +963,6 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 									<div
 										key={i}
 										translate="yes"
-										dangerouslySetInnerHTML={{
-											__html: seg.label
-												.split(" ")
-												.map((line) => `<div>${line}</div>`)
-												.join(""),
-										}}
 										style={{
 											position: "absolute",
 											left: `${(labelPos.x / 300) * 100}%`,
@@ -934,7 +976,11 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 											pointerEvents: "none",
 											width: "48px",
 										}}
-									/>
+									>
+										{seg.label.split(" ").map((word, wi) => (
+											<div key={wi}>{word}</div>
+										))}
+									</div>
 								);
 							})}
 						</div>

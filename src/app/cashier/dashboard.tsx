@@ -20,7 +20,6 @@ import {
 import { Input } from "@/components/ui/input"
 
 import {useState} from "react";
-import {useRouter} from "next/navigation";
 import {VisuallyHidden} from "@radix-ui/react-visually-hidden";
 import {Toggle} from "@/components/ui/toggle";
 import {XIcon} from "lucide-react";
@@ -162,7 +161,6 @@ async function pushTransactionToDB(orderId: string, customerName: string, cost: 
 }
 
 export default function CashierDashboard({drinks, employeeId} : {drinks: DrinkDetails[], employeeId: number}) {
-	const router = useRouter();
 	// const drinks:DrinkDetails[] = [
 	// 	{displayName: "Classic Black Tea", drinkId: 0, cost: 4.75},
 	// 	{displayName: "Classic Green Tea", drinkId: 1, cost: 4.75},
@@ -195,8 +193,6 @@ export default function CashierDashboard({drinks, employeeId} : {drinks: DrinkDe
 	const [checkoutDrawerOpen, setCheckoutDrawerOpen] = useState(false);
 
 	const [drinkDetails, setDrinkDetails] = useState<DrinkDetails>();
-	const [drinkName, setDrinkName] = useState("");
-	const [drinkId, setDrinkId] = useState(-1);
 
 	const [currDrinkToppings, setCurrDrinkToppings] = useState<{[key: string]: boolean}>({});
 	const [currToppingCost, setCurrToppingCost] = useState<number>(0);
@@ -395,7 +391,6 @@ export default function CashierDashboard({drinks, employeeId} : {drinks: DrinkDe
 				<Button variant="default" onClick={() => {setCheckoutDrawerOpen(true)}}>
 					Checkout
 				</Button>
-				<Button variant="secondary" onClick={() => router.push("/")}>Back</Button>
 			</div>
 			<div className="grid grid-cols-4 px-4 py-4 gap-4 grow overflow-y-auto">
 				{
@@ -404,8 +399,6 @@ export default function CashierDashboard({drinks, employeeId} : {drinks: DrinkDe
 						        onClick={() => {
 							        setDrinkDetails(item);
 							        setDrawerOpen(true);
-							        setDrinkName(item.displayName);
-							        setDrinkId(item.drinkId);
 						        }}
 						>
 							{item.displayName}
@@ -415,21 +408,39 @@ export default function CashierDashboard({drinks, employeeId} : {drinks: DrinkDe
 			</div>
 			<div className="flex flex-col basis-64 lg:basis-96 py-4 px-4 gap-4 bg-card border-l">
 				{
-					currDrinks.map((item, index) => (
-						<Item key={index} variant="outline" className="flex flex-row">
-							<p>{item.displayName}</p>
-							<Button size="icon" variant="destructive" className="ml-auto"
-							        onClick={() => {
-										setCurrCost(currCost - item.cost);
-								        let newDrinks = currDrinks.toSpliced(index, 1);
-								        console.log(newDrinks);
-								        setCurrDrinks(newDrinks);
-							        }}
-							>
-								<XIcon/>
-							</Button>
-						</Item>
-					))
+					currDrinks.map((item, index) => {
+						const selectedToppings = Object.entries(item.toppings)
+							.filter(([, sel]) => sel)
+							.map(([id]) => drinkToppings.find((t) => t.toppingId === id)?.displayName)
+							.filter(Boolean) as string[];
+						const itemAriaLabel =
+							selectedToppings.length > 0
+								? `${item.displayName} with ${selectedToppings.join(", ")}, $${item.cost.toFixed(2)}`
+								: `${item.displayName}, $${item.cost.toFixed(2)}`;
+						return (
+							<Item key={index} variant="outline" className="flex flex-row items-start" aria-label={itemAriaLabel}>
+								<div className="flex flex-col gap-0.5 min-w-0 flex-1">
+									<p className="font-medium leading-tight">{item.displayName}</p>
+									{selectedToppings.length > 0 && (
+										<p className="text-xs text-muted-foreground">
+											{selectedToppings.join(", ")}
+										</p>
+									)}
+									<p className="text-sm font-semibold">{`$${item.cost.toFixed(2)}`}</p>
+								</div>
+								<Button size="icon" variant="destructive" className="ml-auto shrink-0"
+								        aria-label={`Remove ${item.displayName} from order`}
+								        onClick={() => {
+											setCurrCost(currCost - item.cost);
+									        const newDrinks = currDrinks.toSpliced(index, 1);
+									        setCurrDrinks(newDrinks);
+								        }}
+								>
+									<XIcon aria-hidden="true"/>
+								</Button>
+							</Item>
+						);
+					})
 				}
 				<Item variant="outline" className="mt-auto">
 					<span key={currCost}>{`$${currCost.toFixed(2)}`}</span>
