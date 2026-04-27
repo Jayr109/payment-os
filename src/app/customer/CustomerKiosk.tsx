@@ -24,7 +24,7 @@ import {
 import { Toggle } from "@/components/ui/toggle";
 import { Badge } from "@/components/ui/badge";
 import { Spinner } from "@/components/ui/spinner";
-import { XIcon, ShoppingCartIcon, MessageCircleIcon, SendIcon, RefreshCwIcon, Volume2Icon, VolumeXIcon } from "lucide-react";
+import { XIcon, ShoppingCartIcon, MessageCircleIcon, SendIcon, RefreshCwIcon, Volume2Icon, VolumeXIcon, CopyIcon } from "lucide-react";
 import { v4 } from "uuid";
 import type { DrinkDetails } from "@/app/customer/page";
 
@@ -316,10 +316,12 @@ const CartItem = memo(function CartItem({
 	item,
 	index,
 	onRemove,
+	onDuplicate,
 }: {
 	item: OrderDrink;
 	index: number;
 	onRemove: (i: number) => void;
+	onDuplicate: (i: number) => void;
 }) {
 	const toppingNames = Object.entries(item.toppings)
 		.filter(([, sel]) => sel)
@@ -344,13 +346,22 @@ const CartItem = memo(function CartItem({
 					{`$${item.cost.toFixed(2)}`}
 				</div>
 			</div>
-			<button
-				onClick={() => onRemove(index)}
-				className="shrink-0 p-1 rounded-lg text-muted-foreground hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950 focus:outline-none focus:ring-2 focus:ring-red-400"
-				aria-label={`Remove ${item.displayName} from order`}
-			>
-				<XIcon className="w-4 h-4" aria-hidden="true" />
-			</button>
+			<div className="flex flex-col gap-1 shrink-0">
+				<button
+					onClick={() => onDuplicate(index)}
+					className="p-1 rounded-lg text-muted-foreground hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950 focus:outline-none focus:ring-2 focus:ring-blue-400"
+					aria-label={`Duplicate ${item.displayName}`}
+				>
+					<CopyIcon className="w-4 h-4" aria-hidden="true" />
+				</button>
+				<button
+					onClick={() => onRemove(index)}
+					className="p-1 rounded-lg text-muted-foreground hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950 focus:outline-none focus:ring-2 focus:ring-red-400"
+					aria-label={`Remove ${item.displayName} from order`}
+				>
+					<XIcon className="w-4 h-4" aria-hidden="true" />
+				</button>
+			</div>
 		</div>
 	);
 });
@@ -392,6 +403,9 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 	const [checkoutOpen, setCheckoutOpen] = useState(false);
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [orderDone, setOrderDone] = useState(false);
+
+	// Category tab
+	const [activeCategory, setActiveCategory] = useState("All");
 
 	// Windows Narrator toggle
 	const [narratorOn, setNarratorOn] = useState(false);
@@ -662,6 +676,19 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 		});
 	}, []);
 
+	const duplicateInCart = useCallback((index: number) => {
+		setCart((prev) => {
+			const item = prev[index];
+			if (!item) return prev;
+			setCartTotal((t) => t + item.cost);
+			const newCount = prev.length + 1;
+			setCartAnnouncement(
+				`${item.displayName} duplicated. ${newCount} item${newCount !== 1 ? "s" : ""} in your order.`
+			);
+			return [...prev, { ...item, toppings: { ...item.toppings } }];
+		});
+	}, []);
+
 	// ── Wheel actions ───────────────────────────────────────────────────────
 
 	function openWheel() {
@@ -832,7 +859,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 	// ── Render ──────────────────────────────────────────────────────────────
 
 	return (
-		<div className="flex flex-col h-full overflow-hidden bg-background">
+		<div className="flex flex-col h-full overflow-hidden bg-background w-screen">
 			{/* Skip link — only visible when focused */}
 			<a
 				href="#kiosk-menu"
@@ -942,24 +969,48 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 							Menu is loading — please ask a team member for assistance.
 						</p>
 					) : (
-						<div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
-							{drinks.map((drink) => (
-								<Button
-									key={drink.drinkId}
-									variant="outline"
-									onClick={() => openCustomizeFor(drink)}
-									className="h-auto min-h-24 flex flex-col items-start gap-1 p-6 border-2 border-blue-400 bg-background hover:bg-muted text-left rounded-2xl focus:ring-4 focus:ring-blue-500 focus:ring-offset-2 whitespace-normal shadow-sm"
-									aria-label={`${drink.displayName}, $${drink.cost.toFixed(2)}, tap to customize and add to order`}
-								>
-									<span className="text-lg font-semibold text-foreground leading-tight">
-										{drink.displayName}
-									</span>
-									<span className="text-blue-700 dark:text-blue-400 font-bold text-xl">
-										{`$${drink.cost.toFixed(2)}`}
-									</span>
-								</Button>
-							))}
-						</div>
+						<>
+							{/* Category tabs */}
+							<div className="flex flex-wrap gap-2 mb-5" role="tablist" aria-label="Drink categories">
+								{["All", ...Array.from(new Set(drinks.map((d) => d.category))).sort()].map((cat) => (
+									<button
+										key={cat}
+										type="button"
+										role="tab"
+										aria-selected={activeCategory === cat}
+										onClick={() => setActiveCategory(cat)}
+										className={`px-4 py-2 rounded-full text-sm font-semibold border-2 transition-colors focus:outline-none focus:ring-2 focus:ring-blue-400 ${
+											activeCategory === cat
+												? "bg-blue-700 text-white border-blue-700"
+												: "bg-background text-foreground border-border hover:bg-muted"
+										}`}
+									>
+										{cat}
+									</button>
+								))}
+							</div>
+
+							<div className="grid grid-cols-2 lg:grid-cols-3 gap-4" role="tabpanel">
+								{drinks
+									.filter((d) => activeCategory === "All" || d.category === activeCategory)
+									.map((drink) => (
+										<Button
+											key={drink.drinkId}
+											variant="outline"
+											onClick={() => openCustomizeFor(drink)}
+											className="h-auto min-h-24 flex flex-col items-start gap-1 p-6 border-2 border-blue-400 bg-background hover:bg-muted text-left rounded-2xl focus:ring-4 focus:ring-blue-500 focus:ring-offset-2 whitespace-normal shadow-sm"
+											aria-label={`${drink.displayName}, $${drink.cost.toFixed(2)}, tap to customize and add to order`}
+										>
+											<span className="text-lg font-semibold text-foreground leading-tight">
+												{drink.displayName}
+											</span>
+											<span className="text-blue-700 dark:text-blue-400 font-bold text-xl">
+												{`$${drink.cost.toFixed(2)}`}
+											</span>
+										</Button>
+									))}
+							</div>
+						</>
 					)}
 				</main>
 
@@ -979,7 +1030,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 							</p>
 						) : (
 							cart.map((item, i) => (
-								<CartItem key={i} item={item} index={i} onRemove={removeFromCart} />
+								<CartItem key={i} item={item} index={i} onRemove={removeFromCart} onDuplicate={duplicateInCart} />
 							))
 						)}
 					</div>
