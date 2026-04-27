@@ -85,6 +85,6 @@ export default async function CashierPage() {
 	}
 
 	return (
-		<CashierDashboard drinks={drinksList}/>
+		<CashierDashboard drinks={drinksList} employeeId={0}/>
 	)
 }
