@@ -859,7 +859,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 	// ── Render ──────────────────────────────────────────────────────────────
 
 	return (
-		<div className="flex flex-col h-full overflow-hidden bg-background">
+		<div className="flex flex-col h-full overflow-hidden bg-background w-screen">
 			{/* Skip link — only visible when focused */}
 			<a
 				href="#kiosk-menu"
