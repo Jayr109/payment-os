@@ -5,6 +5,7 @@ export interface DrinkDetails {
 	drinkId: number;
 	displayName: string;
 	cost: number;
+	category: string;
 }
 
 export default async function CustomerPage() {
@@ -20,6 +21,7 @@ export default async function CustomerPage() {
 			drinkId: Number(row.id),
 			displayName: row.itemname as string,
 			cost: Number(row.cost),
+			category: (row.category as string) || "Tea",
 		}));
 	} catch (err : any) {
 		console.error("Failed to fetch menu items for customer view:", err);

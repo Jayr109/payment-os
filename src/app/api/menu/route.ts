@@ -29,7 +29,7 @@ export async function viewMItem(id: number) {
 //Customer & Cashier View
 export async function viewActiveMItem() {
   try {
-	const result = await pool.query('SELECT id, itemname, cost FROM menu_items WHERE active = true ORDER BY itemname');
+	const result = await pool.query('SELECT id, itemname, cost, category FROM menu_items WHERE active = true ORDER BY category, itemname');
 	return result.rows;
   } catch (error: any) {
 	console.error('DB ERROR:', error.message);
