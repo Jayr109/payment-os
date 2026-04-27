@@ -33,6 +33,22 @@ export async function setMenuItemActive(menuItemId: number, active: boolean) {
 	});
 }
 
+export async function setMenuItemFeatured(menuItemId: number, featured: boolean) {
+	return fetch("/api/update", {
+		method: "POST",
+		body: JSON.stringify({
+			tableName: "menu_items",
+			colToUpdate: "featured",
+			newValue: featured ? "true" : "false",
+			conditionCol: "id",
+			conditionVal: menuItemId.toString(),
+		}),
+		headers: {
+			"Content-Type": "application/json",
+		}
+	});
+}
+
 async function deleteMenuItem(menuItemId: number) {
 	return fetch("/api/menuitems/delete", {
 		method: "POST",
@@ -53,6 +69,7 @@ export type MenuItem = {
 	cost: number,
 	active: boolean,
 	category: string,
+	featured: boolean,
 }
 
 export const columns: ColumnDef<MenuItem>[] = [
@@ -86,10 +103,33 @@ export const columns: ColumnDef<MenuItem>[] = [
 					checked={checkboxState}
 					disabled={waitingForDB}
 					onCheckedChange={(value) => {
-						console.log(`menu item id ${menuItem.id} checked changed to ${value.valueOf()}`);
+						console.log(`menu item id ${menuItem.id} enabled changed to ${value.valueOf()}`);
 						setCheckboxState(!checkboxState);
 						setWaitingForDB(true)
 						setMenuItemActive(menuItem.id, value.valueOf() as boolean).then(() => {setWaitingForDB(false)});
+					}}
+				/>
+			)
+		}
+	},
+	{
+		accessorKey: "featured",
+		header: "Featured",
+		cell: ({ row, getValue, renderValue, table, column}) => {
+			const menuItem = row.original;
+			const [checkboxState, setCheckboxState] = useState(menuItem.featured);
+
+			const [waitingForDB, setWaitingForDB] = useState(false);
+
+			return (
+				<Checkbox
+					checked={checkboxState}
+					disabled={waitingForDB}
+					onCheckedChange={(value) => {
+						console.log(`menu item id ${menuItem.id} featured changed to ${value.valueOf()}`);
+						setCheckboxState(!checkboxState);
+						setWaitingForDB(true)
+						setMenuItemFeatured(menuItem.id, value.valueOf() as boolean).then(() => {setWaitingForDB(false)});
 					}}
 				/>
 			)
@@ -155,7 +195,9 @@ const formSchema = z.object({
 	category: z
 		.enum(CATEGORIES),
 	active: z
-		.boolean()
+		.boolean(),
+	featured: z
+		.boolean(),
 })
 
 export default function MenuItemsTable({data}: {data: MenuItem[]}) {
@@ -166,7 +208,8 @@ export default function MenuItemsTable({data}: {data: MenuItem[]}) {
 			itemname: "",
 			cost: 0,
 			category: "Tea" as const,
-			active: false
+			active: false,
+			featured: false,
 		}
 	});
 
@@ -279,6 +322,26 @@ export default function MenuItemsTable({data}: {data: MenuItem[]}) {
 													<FieldDescription>
 														Whether the item starts enabled
 													</FieldDescription>
+												</FieldContent>
+												<Switch
+													name={field.name}
+													checked={field.value}
+													onCheckedChange={field.onChange}
+													aria-invalid={fieldState.invalid}
+												/>
+												{fieldState.invalid && (
+													<FieldError errors={[fieldState.error]}/>
+												)}
+											</Field>
+										)}
+									/>
+									<Controller
+										name="featured"
+										control={form.control}
+										render={({field, fieldState}) => (
+											<Field data-invalid={fieldState.invalid} orientation="horizontal">
+												<FieldContent>
+													<FieldLabel htmlFor="add-form-featured">Featured</FieldLabel>
 												</FieldContent>
 												<Switch
 													name={field.name}
