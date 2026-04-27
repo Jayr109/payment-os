@@ -18,7 +18,7 @@ import {Switch} from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
 
 export async function setMenuItemActive(menuItemId: number, active: boolean) {
-	return fetch("/api/temp", {
+	return fetch("/api/update", {
 		method: "POST",
 		body: JSON.stringify({
 			tableName: "menu_items",

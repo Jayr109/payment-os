@@ -20,7 +20,6 @@ import {
 import { Input } from "@/components/ui/input"
 
 import {useState} from "react";
-import {useRouter} from "next/navigation";
 import {VisuallyHidden} from "@radix-ui/react-visually-hidden";
 import {Toggle} from "@/components/ui/toggle";
 import {XIcon} from "lucide-react";
@@ -75,6 +74,9 @@ const checkoutFormSchema = z.object({
 		.string()
 		.min(3, "Customer name must be at least 3 charcaters.")
 		.max(64, "Customer name must not exceed 64 characters."),
+	tip: z
+		.number({ error: "Tip must be a number." })
+		.min(0, "Tip cannot be negative."),
 })
 
 async function pushDrinkConnectorToDB(drink: OrderDrink, orderId: string): Promise<boolean> {
@@ -158,8 +160,7 @@ async function pushTransactionToDB(orderId: string, customerName: string, cost: 
 	}
 }
 
-export default function CashierDashboard({drinks} : {drinks: DrinkDetails[]}) {
-	const router = useRouter();
+export default function CashierDashboard({drinks, employeeId} : {drinks: DrinkDetails[], employeeId: number}) {
 	// const drinks:DrinkDetails[] = [
 	// 	{displayName: "Classic Black Tea", drinkId: 0, cost: 4.75},
 	// 	{displayName: "Classic Green Tea", drinkId: 1, cost: 4.75},
@@ -183,6 +184,7 @@ export default function CashierDashboard({drinks} : {drinks: DrinkDetails[]}) {
 		resolver: zodResolver(checkoutFormSchema),
 		defaultValues: {
 			customerName: "",
+			tip: 0,
 		},
 	});
 	
@@ -191,8 +193,6 @@ export default function CashierDashboard({drinks} : {drinks: DrinkDetails[]}) {
 	const [checkoutDrawerOpen, setCheckoutDrawerOpen] = useState(false);
 
 	const [drinkDetails, setDrinkDetails] = useState<DrinkDetails>();
-	const [drinkName, setDrinkName] = useState("");
-	const [drinkId, setDrinkId] = useState(-1);
 
 	const [currDrinkToppings, setCurrDrinkToppings] = useState<{[key: string]: boolean}>({});
 	const [currToppingCost, setCurrToppingCost] = useState<number>(0);
@@ -207,17 +207,21 @@ export default function CashierDashboard({drinks} : {drinks: DrinkDetails[]}) {
 	async function onCheckoutFormSubmit(data: z.infer<typeof checkoutFormSchema>) {
 		setCheckoutLoading(true);
 		const customerName = data.customerName;
+		const tip = data.tip ?? 0;
 		const orderId = v4();
 
 		try {
+			// Insert the order row FIRST — transaction and connectors have a FK on orders.id,
+			// so they must not run until the parent row is committed.
+			await pushOrderToDB(orderId, customerName);
+
+			// Now insert transaction and drink connectors in parallel.
 			await Promise.all([
-				pushOrderToDB(orderId, customerName),
-				// TODO: Replace tip and employeeId with the appropriate values.
-				pushTransactionToDB(orderId, customerName, currCost, 0, 0),
+				pushTransactionToDB(orderId, customerName, currCost, tip, employeeId),
 				...currDrinks.map((drink) => pushDrinkConnectorToDB(drink, orderId)),
 			]);
 
-			// Log inventory usage for the product usage report
+			// Log inventory usage and decrement stock.
 			const menuItemIds = currDrinks.map((d) => d.drinkId);
 			await fetch("/api/inventory-usage", {
 				method: "POST",
@@ -317,6 +321,28 @@ export default function CashierDashboard({drinks} : {drinks: DrinkDetails[]}) {
 								</Field>
 							)}
 						/>
+						<Controller
+							name="tip"
+							control={form.control}
+							render={({ field, fieldState }) => (
+								<Field data-invalid={fieldState.invalid}>
+									<FieldLabel htmlFor="input-field-tip">
+										Tip ($)
+									</FieldLabel>
+									<Input
+										{...field}
+										id="input-field-tip"
+										type="number"
+										min="0"
+										step="0.01"
+										placeholder="0.00"
+									/>
+									{fieldState.invalid && (
+										<FieldError errors={[fieldState.error]} />
+									)}
+								</Field>
+							)}
+						/>
 					</form>
 					<div className="flex flex-col gap-2 overflow-y-auto max-h-64">
 						{currDrinks.map((drink, index) => {
@@ -351,7 +377,7 @@ export default function CashierDashboard({drinks} : {drinks: DrinkDetails[]}) {
 							disabled={isCheckoutLoading}
 						>
 							{isCheckoutLoading && <Spinner data-icon="inline-end"/>}
-							Checkout
+							<span>Checkout</span>
 						</Button>
 						<DrawerClose asChild>
 							<Button size="lg" variant="outline">Back</Button>
@@ -365,7 +391,6 @@ export default function CashierDashboard({drinks} : {drinks: DrinkDetails[]}) {
 				<Button variant="default" onClick={() => {setCheckoutDrawerOpen(true)}}>
 					Checkout
 				</Button>
-				<Button variant="secondary" onClick={() => router.push("/")}>Back</Button>
 			</div>
 			<div className="grid grid-cols-4 px-4 py-4 gap-4 grow overflow-y-auto">
 				{
@@ -374,8 +399,6 @@ export default function CashierDashboard({drinks} : {drinks: DrinkDetails[]}) {
 						        onClick={() => {
 							        setDrinkDetails(item);
 							        setDrawerOpen(true);
-							        setDrinkName(item.displayName);
-							        setDrinkId(item.drinkId);
 						        }}
 						>
 							{item.displayName}
@@ -385,24 +408,42 @@ export default function CashierDashboard({drinks} : {drinks: DrinkDetails[]}) {
 			</div>
 			<div className="flex flex-col basis-64 lg:basis-96 py-4 px-4 gap-4 bg-card border-l">
 				{
-					currDrinks.map((item, index) => (
-						<Item key={index} variant="outline" className="flex flex-row">
-							<p>{item.displayName}</p>
-							<Button size="icon" variant="destructive" className="ml-auto"
-							        onClick={() => {
-										setCurrCost(currCost - item.cost);
-								        let newDrinks = currDrinks.toSpliced(index, 1);
-								        console.log(newDrinks);
-								        setCurrDrinks(newDrinks);
-							        }}
-							>
-								<XIcon/>
-							</Button>
-						</Item>
-					))
+					currDrinks.map((item, index) => {
+						const selectedToppings = Object.entries(item.toppings)
+							.filter(([, sel]) => sel)
+							.map(([id]) => drinkToppings.find((t) => t.toppingId === id)?.displayName)
+							.filter(Boolean) as string[];
+						const itemAriaLabel =
+							selectedToppings.length > 0
+								? `${item.displayName} with ${selectedToppings.join(", ")}, $${item.cost.toFixed(2)}`
+								: `${item.displayName}, $${item.cost.toFixed(2)}`;
+						return (
+							<Item key={index} variant="outline" className="flex flex-row items-start" aria-label={itemAriaLabel}>
+								<div className="flex flex-col gap-0.5 min-w-0 flex-1">
+									<p className="font-medium leading-tight">{item.displayName}</p>
+									{selectedToppings.length > 0 && (
+										<p className="text-xs text-muted-foreground">
+											{selectedToppings.join(", ")}
+										</p>
+									)}
+									<p className="text-sm font-semibold">{`$${item.cost.toFixed(2)}`}</p>
+								</div>
+								<Button size="icon" variant="destructive" className="ml-auto shrink-0"
+								        aria-label={`Remove ${item.displayName} from order`}
+								        onClick={() => {
+											setCurrCost(currCost - item.cost);
+									        const newDrinks = currDrinks.toSpliced(index, 1);
+									        setCurrDrinks(newDrinks);
+								        }}
+								>
+									<XIcon aria-hidden="true"/>
+								</Button>
+							</Item>
+						);
+					})
 				}
 				<Item variant="outline" className="mt-auto">
-					${currCost.toFixed(2)}
+					<span key={currCost}>{`$${currCost.toFixed(2)}`}</span>
 				</Item>
 			</div>
 		</div>

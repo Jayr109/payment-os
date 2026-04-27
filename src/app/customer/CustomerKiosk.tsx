@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback, memo } from "react";
+import { TranslateWidget } from "../translation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -23,7 +24,7 @@ import {
 import { Toggle } from "@/components/ui/toggle";
 import { Badge } from "@/components/ui/badge";
 import { Spinner } from "@/components/ui/spinner";
-import { XIcon, ShoppingCartIcon, MessageCircleIcon, SendIcon } from "lucide-react";
+import { XIcon, ShoppingCartIcon, MessageCircleIcon, SendIcon, RefreshCwIcon } from "lucide-react";
 import { v4 } from "uuid";
 import type { DrinkDetails } from "@/app/customer/page";
 
@@ -46,6 +47,144 @@ interface WheelSegment {
 	discount: number;
 	color: string;
 	freeTopping?: boolean;
+}
+
+// ─── Weather types & helpers ──────────────────────────────────────────────────
+
+interface WeatherData {
+	temperature: number;       // °F
+	humidity: number;          // %
+	windspeed: number;         // mph
+	winddirection: number;     // degrees 0–360
+	weathercode: number;
+}
+
+function weatherLabel(code: number): string {
+	if (code === 0) return "Clear";
+	if (code === 1) return "Mainly Clear";
+	if (code === 2) return "Partly Cloudy";
+	if (code === 3) return "Overcast";
+	if ([45, 48].includes(code)) return "Foggy";
+	if ([51, 53, 55].includes(code)) return "Drizzle";
+	if ([61, 63, 65].includes(code)) return "Rain";
+	if ([71, 73, 75].includes(code)) return "Snow";
+	if ([80, 81, 82].includes(code)) return "Showers";
+	if ([95, 96, 99].includes(code)) return "Thunderstorm";
+	return "Unknown";
+}
+
+function windDir(deg: number): string {
+	const dirs = ["North", "Northeast", "East", "Southeast", "South", "Southwest", "West", "Northwest"];
+	return dirs[Math.round(deg / 45) % 8];
+}
+
+function kphToMph(kph: number): number {
+	return Math.round(kph * 0.621371);
+}
+
+function cToF(c: number): number {
+	return Math.round(c * 9 / 5 + 32);
+}
+
+// ─── Weather Bar Component ────────────────────────────────────────────────────
+
+function WeatherBar() {
+	const [weather, setWeather] = useState<WeatherData | null>(null);
+	const [time, setTime] = useState<string>("");
+	const [error, setError] = useState(false);
+
+	const fetchWeather = useCallback((lat: number, lon: number) => {
+		fetch(
+			`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
+			`&current_weather=true&hourly=relativehumidity_2m&timezone=auto&forecast_days=1`
+		)
+			.then((r) => r.json())
+			.then((json) => {
+				const cw = json.current_weather;
+				const currentHour = new Date().getHours();
+				const humidity: number = json.hourly?.relativehumidity_2m?.[currentHour] ?? 0;
+				setWeather({
+					temperature: cToF(cw.temperature),
+					humidity,
+					windspeed: kphToMph(cw.windspeed),
+					winddirection: cw.winddirection,
+					weathercode: cw.weathercode,
+				});
+				setError(false);
+			})
+			.catch(() => setError(true));
+	}, []);
+
+	useEffect(() => {
+		const tick = () => {
+			const now = new Date();
+			const h = now.getHours().toString().padStart(2, "0");
+			const m = now.getMinutes().toString().padStart(2, "0");
+			setTime(`${h}:${m}`);
+		};
+		tick();
+		const id = setInterval(tick, 1000);
+		return () => clearInterval(id);
+	}, []);
+
+	useEffect(() => {
+		let lat = 30.6280;
+		let lon = -96.3344;
+
+		const start = (la: number, lo: number) => {
+			lat = la; lon = lo;
+			fetchWeather(lat, lon);
+		};
+
+		navigator.geolocation?.getCurrentPosition(
+			(pos) => start(pos.coords.latitude, pos.coords.longitude),
+			()    => start(lat, lon)
+		);
+
+		const id = setInterval(() => fetchWeather(lat, lon), 60_000);
+		return () => clearInterval(id);
+	}, [fetchWeather]);
+
+	if (error) {
+		return (
+			<div className="bg-blue-800 text-blue-200 text-xs text-center py-1 px-4 shrink-0">
+				Weather unavailable
+			</div>
+		);
+	}
+
+	if (!weather) {
+		return (
+			<div className="bg-blue-800 text-blue-200 text-xs text-center py-1 px-4 shrink-0">
+				Loading weather…
+			</div>
+		);
+	}
+
+	return (
+		<div
+			className="bg-blue-800 text-blue-100 text-sm px-6 py-1.5 flex items-center justify-between gap-4 shrink-0 flex-wrap"
+			aria-label="Current weather conditions"
+			translate="no"
+		>
+			<span className="font-semibold tabular-nums" aria-label={`Current time: ${time}`}>
+				🕐 {time}
+			</span>
+			<span aria-label={`Weather: ${weatherLabel(weather.weathercode)}`}>
+				{weather.weathercode === 0 ? "☀️" : weather.weathercode <= 2 ? "🌤️" : weather.weathercode === 3 ? "☁️" : weather.weathercode >= 80 ? "🌧️" : "🌦️"}
+				{" "}{weatherLabel(weather.weathercode)}
+			</span>
+			<span aria-label={`Temperature: ${weather.temperature} degrees Fahrenheit`}>
+				🌡️ Temperature: {weather.temperature}°F
+			</span>
+			<span aria-label={`Humidity: ${weather.humidity} percent`}>
+				💧Humidity: {weather.humidity}%
+			</span>
+			<span aria-label={`Wind: ${weather.windspeed} miles per hour from the ${windDir(weather.winddirection)}`}>
+				💨 Wind: {weather.windspeed} mph {windDir(weather.winddirection)}
+			</span>
+		</div>
+	);
 }
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -82,7 +221,6 @@ const WHEEL_SEGMENTS: WheelSegment[] = [
 
 const SEG_COUNT = WHEEL_SEGMENTS.length;
 const SEG_ANGLE = 360 / SEG_COUNT;
-const TAX_RATE = 0.0825;
 const CX = 150, CY = 150, R = 128, R_LABEL = 88;
 
 // ─── SVG Helpers ──────────────────────────────────────────────────────────────
@@ -99,6 +237,50 @@ function segmentPath(cx: number, cy: number, r: number, startDeg: number, endDeg
 	return `M ${cx} ${cy} L ${s.x.toFixed(2)} ${s.y.toFixed(2)} A ${r} ${r} 0 ${large} 1 ${e.x.toFixed(2)} ${e.y.toFixed(2)} Z`;
 }
 
+// ─── CartItem ─────────────────────────────────────────────────────────────────
+// Memoized so React doesn't re-render it on unrelated CustomerKiosk state
+// changes (chat, wheel, dialogs) — preserving Google Translate's DOM edits.
+
+const CartItem = memo(function CartItem({
+	item,
+	index,
+	onRemove,
+}: {
+	item: OrderDrink;
+	index: number;
+	onRemove: (i: number) => void;
+}) {
+	const toppingNames = Object.entries(item.toppings)
+		.filter(([, sel]) => sel)
+		.map(([id]) => TOPPINGS.find((t) => t.toppingId === id)?.displayName)
+		.filter(Boolean);
+
+	return (
+		<div className="flex items-start gap-2 bg-muted border-2 border-border rounded-xl p-3">
+			<div className="flex-1 min-w-0">
+				<div className="font-medium text-foreground text-sm leading-tight">
+					{item.displayName}
+				</div>
+				{toppingNames.length > 0 && (
+					<div className="text-xs text-muted-foreground mt-0.5">
+						{toppingNames.join(", ")}
+					</div>
+				)}
+				<div className="text-blue-700 dark:text-blue-400 font-semibold text-sm mt-1">
+					{`$${item.cost.toFixed(2)}`}
+				</div>
+			</div>
+			<button
+				onClick={() => onRemove(index)}
+				className="shrink-0 p-1 rounded-lg text-muted-foreground hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950 focus:outline-none focus:ring-2 focus:ring-red-400"
+				aria-label={`Remove ${item.displayName} from order`}
+			>
+				<XIcon className="w-4 h-4" aria-hidden="true" />
+			</button>
+		</div>
+	);
+});
+
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function CustomerKiosk({ drinks, customerName = "Customer" }: { drinks: DrinkDetails[]; customerName?: string }) {
@@ -110,6 +292,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 	// Cart
 	const [cart, setCart] = useState<OrderDrink[]>([]);
 	const [cartTotal, setCartTotal] = useState(0);
+	const [cartAnnouncement, setCartAnnouncement] = useState("");
 
 	// Drink customization drawer
 	const [customizeOpen, setCustomizeOpen] = useState(false);
@@ -139,6 +322,9 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 	const [chatInput, setChatInput] = useState("");
 	const [chatLoading, setChatLoading] = useState(false);
 	const chatBottomRef = useRef<HTMLDivElement>(null);
+	const customizeTitleRef = useRef<HTMLHeadingElement>(null);
+	const wheelTitleRef = useRef<HTMLHeadingElement>(null);
+	const checkoutTitleRef = useRef<HTMLHeadingElement>(null);
 
 	const freeToppingDiscount = hasFreeTopping
 		? (() => {
@@ -150,9 +336,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 			return prices.length > 0 ? Math.min(...prices) : 0;
 		})()
 		: 0;
-	const discountedTotal = cartTotal * (1 - discountPercent) - freeToppingDiscount;
-	const taxAmount = discountedTotal * TAX_RATE;
-	const totalWithTax = discountedTotal + taxAmount;
+	const discountedTotal = Math.max(0, cartTotal * (1 - discountPercent) - freeToppingDiscount);
 	const displayName = guestName || customerName;
 
 	// Auto-scroll chat to bottom on new messages
@@ -160,6 +344,163 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 	useEffect(() => {
 		chatBottomRef.current?.scrollIntoView({ behavior: "smooth" });
 	}, [chatMessages]);
+
+	// When dialogs/drawers open, move keyboard + screen-reader focus into them.
+	// shadcn auto-focuses the close button, but Narrator reads the focused
+	// element best when it's the title heading.
+	useEffect(() => {
+		if (!customizeOpen) return;
+		const id = setTimeout(() => customizeTitleRef.current?.focus(), 100);
+		return () => clearTimeout(id);
+	}, [customizeOpen]);
+	useEffect(() => {
+		if (!wheelOpen) return;
+		const id = setTimeout(() => wheelTitleRef.current?.focus(), 100);
+		return () => clearTimeout(id);
+	}, [wheelOpen]);
+	useEffect(() => {
+		if (!checkoutOpen) return;
+		const id = setTimeout(() => checkoutTitleRef.current?.focus(), 100);
+		return () => clearTimeout(id);
+	}, [checkoutOpen]);
+
+	// Sync <html lang> with the active Google Translate target so screen readers
+	// switch to the matching pronunciation/voice rules.
+	useEffect(() => {
+		const syncLang = () => {
+			const match = document.cookie.match(/googtrans=\/[a-z-]+\/([a-z-]+)/i);
+			const lang = match?.[1] ?? "en";
+			if (document.documentElement.lang !== lang) {
+				document.documentElement.lang = lang;
+			}
+		};
+		syncLang();
+		const id = setInterval(syncLang, 1500);
+		return () => clearInterval(id);
+	}, []);
+
+	// Find the Google Translate combo select, searching same-origin iframes as a
+	// fallback because some GT configurations render the toolbar inside an iframe.
+	function findGTSelect() {
+		const direct = document.querySelector<HTMLSelectElement>(".goog-te-combo");
+		if (direct) return direct;
+		for (const frame of Array.from(document.querySelectorAll("iframe"))) {
+			try {
+				const found = frame.contentDocument?.querySelector<HTMLSelectElement>(".goog-te-combo");
+				if (found) return found;
+			} catch { /* cross-origin iframe — skip */ }
+		}
+		return null;
+	}
+
+	// Switch GT to "en" then back to the active language, forcing a full DOM
+	// re-scan. The inner delay must be long enough for GT to fully revert all
+	// <font> wrappers before we switch back, otherwise the second event is a
+	// no-op and the new content stays English. 350ms is the minimum that
+	// reliably works on slower connections.
+	function retranslate(delay = 100) {
+		const allTimers: ReturnType<typeof setTimeout>[] = [];
+		let savedLang = "";
+		let togglePhase: "idle" | "switched-to-en" = "idle";
+		const restore = () => {
+			if (togglePhase !== "switched-to-en" || !savedLang) return;
+			document.cookie = `googtrans=/en/${savedLang}; path=/`;
+			const sel = findGTSelect();
+			if (sel) {
+				sel.value = savedLang;
+				sel.dispatchEvent(new Event("change", { bubbles: true }));
+			}
+			togglePhase = "idle";
+		};
+		allTimers.push(
+			setTimeout(() => {
+				const select = findGTSelect();
+				let lang = select?.value ?? "";
+				if (!lang || lang === "en") {
+					const match = document.cookie.match(/googtrans=\/[a-z-]+\/([a-z-]+)/i);
+					lang = match?.[1] ?? "";
+				}
+				if (!lang || lang === "en") return;
+				savedLang = lang;
+				document.cookie = `googtrans=/en/en; path=/`;
+				if (select) {
+					select.value = "en";
+					select.dispatchEvent(new Event("change", { bubbles: true }));
+				}
+				togglePhase = "switched-to-en";
+				allTimers.push(
+					setTimeout(() => {
+						restore();
+					}, 350)
+				);
+			}, delay)
+		);
+		return () => {
+			allTimers.forEach(clearTimeout);
+			// If cleanup runs after we've toggled to English but before the
+			// restore timer fires, restore synchronously so the page doesn't
+			// get stuck in English.
+			restore();
+		};
+	}
+
+	// biome-ignore lint/correctness/useExhaustiveDependencies: retranslate is stable
+	useEffect(() => {
+		// customizeOpen drawer has only static topping names that GT translates
+		// naturally on first open — toggling here just causes a visible flicker
+		// back to English while the drawer animates in.
+		if (nameDialogOpen || checkoutOpen) {
+			return retranslate(400);
+		}
+	}, [nameDialogOpen, checkoutOpen]);
+
+	// Wheel dialog: retranslate when it opens. Multiple attempts at increasing
+	// delays because the dialog animation (100ms) and GT's full revert cycle
+	// (350ms inner delay) mean early calls can race. Later calls catch slow networks.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: retranslate is stable
+	useEffect(() => {
+		if (!wheelOpen) return;
+		// One call after dialog mounts, one fallback for slow networks.
+		// Spaced > one full cycle (~500ms) apart so they don't overlap.
+		const cleanups = [retranslate(150), retranslate(1200)];
+		return () => cleanups.forEach((fn) => fn?.());
+	}, [wheelOpen]);
+
+	// Retranslate when spin stops so newly-revealed result text gets translated.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: retranslate is stable
+	useEffect(() => {
+		if (spinning) return;
+		return retranslate(150);
+	}, [spinning]);
+
+	// Retranslate when wheel result is revealed.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: retranslate is stable
+	useEffect(() => {
+		if (!hasSpun && !wheelResult) return;
+		const cleanups = [retranslate(100), retranslate(500), retranslate(1100)];
+		return () => cleanups.forEach((fn) => fn?.());
+	}, [wheelResult, hasSpun]);
+
+	// Cart: retranslate at multiple delays so newly-added item names and toppings
+	// are translated even if the DOM update finishes after the first attempt.
+	// Start at 100ms (DOM is ready after useEffect) and stagger to cover slow GT.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: retranslate is stable
+	useEffect(() => {
+		if (cart.length === 0) return;
+		const cleanups = [retranslate(150), retranslate(1200)];
+		return () => cleanups.forEach((fn) => fn?.());
+	}, [cart]);
+
+	// Cart sidebar discount badges ("Free topping applied!", "X% off") appear
+	// when the wheel result lands. These state changes do not touch `cart`,
+	// so the cart effect above misses them. Stagger calls long enough to cover
+	// the wheel-close → cart-sidebar-render path on slow GT loads.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: retranslate is stable
+	useEffect(() => {
+		if (!hasFreeTopping && discountPercent === 0) return;
+		const cleanups = [retranslate(150), retranslate(1200)];
+		return () => cleanups.forEach((fn) => fn?.());
+	}, [hasFreeTopping, discountPercent]);
 
 	// ── Name entry ──────────────────────────────────────────────────────────
 
@@ -182,21 +523,33 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 	function addToCart() {
 		if (!selectedDrink) return;
 		const totalItemCost = selectedDrink.cost + toppingCost;
+		const newCount = cart.length + 1;
 		setCart((prev) => [
 			...prev,
 			{ ...selectedDrink, cost: totalItemCost, toppings: { ...currToppings } },
 		]);
 		setCartTotal((prev) => prev + totalItemCost);
+		setCartAnnouncement(
+			`${selectedDrink.displayName} added to your order. ${newCount} item${newCount !== 1 ? "s" : ""} in your order.`
+		);
 		setCustomizeOpen(false);
 		setCurrToppings({});
 		setToppingCost(0);
 	}
 
-	function removeFromCart(index: number) {
-		const item = cart[index];
-		setCartTotal((prev) => prev - item.cost);
-		setCart((prev) => prev.toSpliced(index, 1));
-	}
+	const removeFromCart = useCallback((index: number) => {
+		setCart((prev) => {
+			const item = prev[index];
+			if (item) {
+				setCartTotal((t) => t - item.cost);
+				const newCount = prev.length - 1;
+				setCartAnnouncement(
+					`${item.displayName} removed from your order. ${newCount} item${newCount !== 1 ? "s" : ""} in your order.`
+				);
+			}
+			return prev.toSpliced(index, 1);
+		});
+	}, []);
 
 	// ── Wheel actions ───────────────────────────────────────────────────────
 
@@ -243,7 +596,8 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 		const orderId = v4();
 
 		try {
-			await fetch("/api/data?table=orders", {
+			// 1. Insert the order row first — transactions and connectors have a FK on orders.id.
+			const orderRes = await fetch("/api/data?table=orders", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
@@ -252,8 +606,10 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 					status: "Preparing - Customer Kiosk",
 				}),
 			});
+			if (!orderRes.ok) throw new Error("Failed to create order.");
 
-			await fetch("/api/data?table=transactions", {
+			// 2. Insert the transaction (FK child of order).
+			const txRes = await fetch("/api/data?table=transactions", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
@@ -266,8 +622,10 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 					employeeid: 0,
 				}),
 			});
+			if (!txRes.ok) throw new Error("Failed to create transaction.");
 
-			await Promise.all(
+			// 3. Insert order-item connectors in parallel.
+			const connectorResults = await Promise.all(
 				cart.map((drink) => {
 					const connector: { [key: string]: unknown } = {
 						id: v4(),
@@ -284,12 +642,17 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 					});
 				})
 			);
+			for (const res of connectorResults) {
+				if (!res.ok) throw new Error("Failed to create order item connector.");
+			}
 
-			await fetch("/api/inventory-usage", {
+			// 4. Log inventory usage and decrement stock.
+			const invRes = await fetch("/api/inventory-usage", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({ menuItemIds: cart.map((d) => d.drinkId) }),
 			});
+			if (!invRes.ok) throw new Error("Failed to log inventory usage.");
 
 			setOrderDone(true);
 		} catch (e) {
@@ -356,6 +719,22 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 
 	return (
 		<div className="flex flex-col h-full overflow-hidden bg-background">
+			{/* Skip link — only visible when focused */}
+			<a
+				href="#kiosk-menu"
+				className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2 focus:bg-blue-700 focus:text-white focus:rounded-lg focus:outline focus:outline-3 focus:outline-amber-400"
+			>
+				Skip to menu
+			</a>
+
+			{/* Page heading — visually hidden but read by screen readers */}
+			<h1 className="sr-only">Boba kiosk — order your drink</h1>
+
+			{/* Cart change announcements for screen readers */}
+			<div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+				{cartAnnouncement}
+			</div>
+
 			{/* ── Name Entry Dialog ──────────────────────────────────────────────── */}
 			<Dialog open={nameDialogOpen} onOpenChange={() => {}}>
 				<DialogContent className="max-w-sm" showCloseButton={false}>
@@ -396,23 +775,39 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 			{/* Header */}
 			<header className="bg-blue-900 text-white flex items-center justify-between px-8 py-4 shadow-md shrink-0">
 				<span className="text-2xl font-semibold tracking-tight text-white">
-					Welcome, {displayName}
+					Welcome, <span translate="no">{displayName}</span>
 				</span>
-				<div
-					className="flex items-center gap-2 text-blue-100"
-					aria-label={`${cart.length} item${cart.length !== 1 ? "s" : ""} in your order`}
-				>
-					<ShoppingCartIcon className="w-6 h-6" aria-hidden="true" />
-					<span className="text-xl font-semibold text-white">
-						{cart.length} item{cart.length !== 1 ? "s" : ""}
-					</span>
+				<div className="flex items-center gap-4">
+					<TranslateWidget />
+					<button
+						type="button"
+						onClick={() => retranslate(0)}
+						translate="no"
+						aria-label="Refresh translation for items added to your order"
+						className="flex items-center gap-1 px-3 py-1.5 rounded-lg border-2 border-white bg-blue-700 hover:bg-blue-600 text-white text-sm font-semibold focus:outline-none focus:ring-3 focus:ring-amber-400 focus:ring-offset-2 focus:ring-offset-blue-900"
+					>
+						<RefreshCwIcon className="w-4 h-4" aria-hidden="true" />
+						<span>Refresh</span>
+					</button>
+					<div
+						className="flex items-center gap-2 text-blue-100"
+						aria-label={`${cart.length} item${cart.length !== 1 ? "s" : ""} in your order`}
+					>
+						<ShoppingCartIcon className="w-6 h-6" aria-hidden="true" />
+						<span className="text-xl font-semibold text-white">
+							{cart.length} item{cart.length !== 1 ? "s" : ""}
+						</span>
+					</div>
 				</div>
 			</header>
+
+			{/* Weather Bar */}
+			<WeatherBar />
 
 			{/* Main area */}
 			<div className="flex flex-1 overflow-hidden bg-background">
 				{/* Menu grid */}
-				<main className="flex-1 overflow-y-auto p-6 bg-background" aria-label="Menu">
+				<main id="kiosk-menu" className="flex-1 overflow-y-auto p-6 bg-background" aria-label="Menu">
 					<h2 className="text-2xl font-semibold text-foreground mb-4">Our Menu</h2>
 					{drinks.length === 0 ? (
 						<p className="text-center text-muted-foreground text-xl mt-20">
@@ -432,7 +827,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 										{drink.displayName}
 									</span>
 									<span className="text-blue-700 dark:text-blue-400 font-bold text-xl">
-										${drink.cost.toFixed(2)}
+										{`$${drink.cost.toFixed(2)}`}
 									</span>
 								</Button>
 							))}
@@ -455,39 +850,9 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 								No items yet — tap a drink to add it!
 							</p>
 						) : (
-							cart.map((item, i) => {
-								const toppingNames = Object.entries(item.toppings)
-									.filter(([, sel]) => sel)
-									.map(([id]) => TOPPINGS.find((t) => t.toppingId === id)?.displayName)
-									.filter(Boolean);
-								return (
-									<div
-										key={i}
-										className="flex items-start gap-2 bg-muted border-2 border-border rounded-xl p-3"
-									>
-										<div className="flex-1 min-w-0">
-											<div className="font-medium text-foreground text-sm leading-tight">
-												{item.displayName}
-											</div>
-											{toppingNames.length > 0 && (
-												<div className="text-xs text-muted-foreground mt-0.5">
-													{toppingNames.join(", ")}
-												</div>
-											)}
-											<div className="text-blue-700 dark:text-blue-400 font-semibold text-sm mt-1">
-												${item.cost.toFixed(2)}
-											</div>
-										</div>
-										<button
-											onClick={() => removeFromCart(i)}
-											className="shrink-0 p-1 rounded-lg text-muted-foreground hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950 focus:outline-none focus:ring-2 focus:ring-red-400"
-											aria-label={`Remove ${item.displayName} from order`}
-										>
-											<XIcon className="w-4 h-4" aria-hidden="true" />
-										</button>
-									</div>
-								);
-							})
+							cart.map((item, i) => (
+								<CartItem key={i} item={item} index={i} onRemove={removeFromCart} />
+							))
 						)}
 					</div>
 
@@ -495,9 +860,9 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 					<div className="px-4 py-4 border-t border-border bg-muted flex flex-col gap-3 shrink-0">
 						{discountPercent > 0 && (
 							<div className="flex justify-between items-center text-sm">
-								<span className="text-muted-foreground line-through">${cartTotal.toFixed(2)}</span>
+								<span className="text-muted-foreground line-through">{`$${cartTotal.toFixed(2)}`}</span>
 								<Badge className="bg-green-100 text-green-800 border border-green-300 dark:bg-green-900 dark:text-green-200 dark:border-green-700 px-2">
-									{Math.round(discountPercent * 100)}% off
+									{`${Math.round(discountPercent * 100)}% off`}
 								</Badge>
 							</div>
 						)}
@@ -506,14 +871,9 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 								Free topping applied!
 							</Badge>
 						)}
-						{/* Tax row */}
-						<div className="flex justify-between items-center text-sm text-muted-foreground">
-        					<span>Tax ({(TAX_RATE * 100).toFixed(2)}%)</span>
-        					<span>${taxAmount.toFixed(2)}</span>
-    					</div>
-    					<div className="flex justify-between items-center font-bold text-lg text-foreground">
+						<div className="flex justify-between items-center font-bold text-lg text-foreground">
 							<span>Total</span>
-							<span>${totalWithTax.toFixed(2)}</span>  {/* ← was discountedTotal */}
+							<span>{`$${discountedTotal.toFixed(2)}`}</span>
 						</div>
 						<Button
 							className="w-full py-6 text-lg bg-blue-700 hover:bg-blue-800 text-white rounded-xl"
@@ -541,35 +901,43 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 			>
 				<DrawerContent className="flex flex-col max-h-[90vh]">
 					<DrawerHeader className="shrink-0">
-						<DrawerTitle className="text-2xl">{selectedDrink?.displayName}</DrawerTitle>
+						<DrawerTitle ref={customizeTitleRef} tabIndex={-1} className="text-2xl outline-none">{selectedDrink?.displayName}</DrawerTitle>
 						<DrawerDescription className="text-xl font-semibold text-blue-700">
-							${((selectedDrink?.cost ?? 0) + toppingCost).toFixed(2)}
+							{`$${((selectedDrink?.cost ?? 0) + toppingCost).toFixed(2)}`}
 						</DrawerDescription>
 					</DrawerHeader>
 
 					{/* Scrollable toppings — constrained so footer is always visible */}
 					<div className="px-4 overflow-y-auto flex-1 pb-2">
-						<p className="text-base text-gray-600 mb-3 font-medium">
-							Choose your toppings (optional):
-						</p>
-						<div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
-							{TOPPINGS.map((topping) => (
-								<Toggle
-									key={topping.toppingId}
-									variant="outline"
-									className="py-6 text-base flex flex-col gap-1 rounded-xl h-auto"
-									aria-label={`${topping.displayName}, add $${topping.price.toFixed(2)}`}
-									onPressedChange={(pressed) => {
-										setCurrToppings((prev) => ({ ...prev, [topping.toppingId]: pressed }));
-										setToppingCost((prev) => pressed ? prev + topping.price : prev - topping.price);
-									}}
-								>
-									<span>{topping.displayName}</span>
-									<span className="text-xs text-muted-foreground">
-										+${topping.price.toFixed(2)}
-									</span>
-								</Toggle>
-							))}
+						<fieldset className="border-0 p-0 m-0">
+							<legend className="text-base text-gray-600 mb-3 font-medium">
+								Choose your toppings (optional):
+							</legend>
+							<div className="grid grid-cols-3 sm:grid-cols-4 gap-3" role="group">
+								{TOPPINGS.map((topping) => (
+									<Toggle
+										key={topping.toppingId}
+										variant="outline"
+										className="py-6 text-base flex flex-col gap-1 rounded-xl h-auto"
+										aria-label={`${topping.displayName}, add $${topping.price.toFixed(2)}`}
+										onPressedChange={(pressed) => {
+											setCurrToppings((prev) => ({ ...prev, [topping.toppingId]: pressed }));
+											setToppingCost((prev) => pressed ? prev + topping.price : prev - topping.price);
+										}}
+									>
+										<span>{topping.displayName}</span>
+										<span className="text-xs text-muted-foreground">
+											{`+$${topping.price.toFixed(2)}`}
+										</span>
+									</Toggle>
+								))}
+							</div>
+						</fieldset>
+						{/* Live total announcement for screen readers */}
+						<div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+							{customizeOpen && selectedDrink
+								? `Current total: $${((selectedDrink.cost ?? 0) + toppingCost).toFixed(2)}`
+								: ""}
 						</div>
 					</div>
 
@@ -580,7 +948,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 							onClick={addToCart}
 							aria-label={`Add ${selectedDrink?.displayName} to order for $${((selectedDrink?.cost ?? 0) + toppingCost).toFixed(2)}`}
 						>	
-							Add to Order — ${((selectedDrink?.cost ?? 0) + toppingCost).toFixed(2)}
+							{`Add to Order — $${((selectedDrink?.cost ?? 0) + toppingCost).toFixed(2)}`}
 						</Button>
 						<DrawerClose asChild>
 							<Button size="lg" variant="outline" className="rounded-xl py-6 text-lg">
@@ -598,13 +966,25 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 			>
 				<DialogContent className="max-w-lg" showCloseButton={!spinning}>
 					<DialogHeader>
-						<DialogTitle className="text-2xl font-bold text-center">
+						<DialogTitle ref={wheelTitleRef} tabIndex={-1} className="text-2xl font-bold text-center outline-none">
 							Spin for a Discount!
 						</DialogTitle>
 						<DialogDescription className="text-center text-base">
 							Spin the wheel for a chance to save on your order. One spin per checkout!
 						</DialogDescription>
 					</DialogHeader>
+
+					<div className="flex justify-center">
+						<button
+							type="button"
+							onClick={() => retranslate(0)}
+							aria-label="Refresh translation of wheel labels"
+							className="flex items-center gap-1 px-3 py-1.5 rounded-lg border-2 border-blue-700 bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold focus:outline-none focus:ring-3 focus:ring-amber-400 focus:ring-offset-2"
+						>
+							<RefreshCwIcon className="w-4 h-4" aria-hidden="true" />
+							<span>Refresh translation</span>
+						</button>
+					</div>
 
 					{/* Wheel */}
 					<div className="relative flex justify-center items-center my-2">
@@ -614,57 +994,68 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 						>
 							▼
 						</div>
-						<svg
-							viewBox="0 0 300 300"
-							width={280}
-							height={280}
+						{/* Rotating container holds both the SVG shapes and the HTML labels so they spin together */}
+						<div
 							style={{
+								position: "relative",
+								width: 280,
+								height: 280,
 								transform: `rotate(${rotation}deg)`,
 								transition: spinning
 									? "transform 4s cubic-bezier(0.17, 0.67, 0.12, 0.99)"
 									: "none",
 							}}
-							aria-hidden="true"
 						>
+							{/* SVG for wheel segment shapes only — translate="no" keeps Google Translate away from SVG internals */}
+							<div translate="no" style={{ position: "absolute", top: 0, left: 0 }}>
+							<svg
+								viewBox="0 0 300 300"
+								width={280}
+								height={280}
+								aria-hidden="true"
+							>
+								{WHEEL_SEGMENTS.map((seg, i) => (
+									<path
+										key={i}
+										d={segmentPath(CX, CY, R, i * SEG_ANGLE, (i + 1) * SEG_ANGLE)}
+										fill={seg.color}
+										stroke="white"
+										strokeWidth="2"
+									/>
+								))}
+								<circle cx={CX} cy={CY} r={18} fill="white" stroke="#d1d5db" strokeWidth="2" />
+							</svg>
+							</div>
+							{/* HTML labels — React sets innerHTML once and never touches it again,
+							    so Google Translate can freely modify the text nodes */}
 							{WHEEL_SEGMENTS.map((seg, i) => {
-								const startDeg = i * SEG_ANGLE;
-								const endDeg = (i + 1) * SEG_ANGLE;
-								const midDeg = startDeg + SEG_ANGLE / 2;
+								const midDeg = i * SEG_ANGLE + SEG_ANGLE / 2;
 								const labelPos = polarToCartesian(CX, CY, R_LABEL, midDeg);
-								const lines = seg.label.split(" ");
 								return (
-									<g key={i}>
-										<path
-											d={segmentPath(CX, CY, R, startDeg, endDeg)}
-											fill={seg.color}
-											stroke="white"
-											strokeWidth="2"
-										/>
-										<text
-											x={labelPos.x}
-											y={labelPos.y}
-											textAnchor="middle"
-											dominantBaseline="middle"
-											fontSize="11"
-											fontWeight="bold"
-											fill="#1f2937"
-											transform={`rotate(${midDeg}, ${labelPos.x}, ${labelPos.y})`}
-										>
-											{lines.map((line, li) => (
-												<tspan
-													key={li}
-													x={labelPos.x}
-													dy={li === 0 ? `-${(lines.length - 1) * 0.6}em` : "1.2em"}
-												>
-													{line}
-												</tspan>
-											))}
-										</text>
-									</g>
+									<div
+										key={i}
+										translate="yes"
+										style={{
+											position: "absolute",
+											left: `${(labelPos.x / 300) * 100}%`,
+											top: `${(labelPos.y / 300) * 100}%`,
+											transform: `translate(-50%, -50%) rotate(${midDeg}deg)`,
+											fontSize: "10px",
+											fontWeight: "bold",
+											color: "#1f2937",
+											textAlign: "center",
+											lineHeight: 1.2,
+											pointerEvents: "none",
+											width: "48px",
+										}}
+									>
+										{seg.label.split(" ").map((word, wi) => (
+											<div key={wi}>{word}</div>
+										))}
+									</div>
 								);
 							})}
-							<circle cx={CX} cy={CY} r={18} fill="white" stroke="#d1d5db" strokeWidth="2" />
-						</svg>
+						</div>
 					</div>
 
 					{/* Screen-reader result announcement */}
@@ -680,11 +1071,12 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 
 					{wheelResult && (
 						<div className="py-3 px-4 rounded-xl bg-muted border border-border text-center text-base font-semibold text-foreground">
-							{wheelResult.freeTopping
+							<span>{wheelResult.freeTopping
 								? "Free topping — applied to your order!"
 								: wheelResult.discount > 0
 									? `You got ${Math.round(wheelResult.discount * 100)}% off your order!`
 									: "Better luck next time — no discount this spin."}
+							</span>
 						</div>
 					)}
 
@@ -697,7 +1089,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 								disabled={spinning}
 								aria-label="Spin the discount wheel"
 							>
-								{spinning ? <Spinner data-icon="inline-end" /> : "Spin!"}
+								{spinning ? <Spinner data-icon="inline-end" /> : <span>Spin!</span>}
 							</Button>
 						) : (
 							<Button
@@ -730,84 +1122,82 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 			>
 				<DialogContent className="max-w-md" showCloseButton={!isSubmitting}>
 					<DialogHeader>
-						<DialogTitle className="text-2xl">
-							{orderDone ? "Order Placed!" : "Review Your Order"}
+						<DialogTitle ref={checkoutTitleRef} tabIndex={-1} className="text-2xl outline-none">
+							<span>{orderDone ? "Order Placed!" : "Review Your Order"}</span>
 						</DialogTitle>
 						<DialogDescription>
-							{orderDone
+							<span>{orderDone
 								? "Your order has been sent to the kitchen. Thank you!"
 								: "Confirm your items below, then place your order."}
+							</span>
 						</DialogDescription>
 					</DialogHeader>
 
-					{orderDone ? (
-						<div className="flex flex-col gap-4 py-4">
-							<p className="text-center text-base text-gray-400">
-								Order placed, please wait for your name to be called.
-							</p>
-							<Button
-								size="lg"
-								className="py-6 text-lg bg-blue-700 hover:bg-blue-800 text-white rounded-xl"
-								onClick={startNewOrder}
-							>
-								Start New Order
-							</Button>
+					{/* Success state — kept in DOM always, shown via CSS to avoid removeChild errors when Google Translate is active */}
+					<div className="flex flex-col gap-4 py-4" style={{display: orderDone ? undefined : 'none'}}>
+						<div role="status" aria-live="assertive" aria-atomic="true" className="sr-only">
+							{orderDone ? "Order placed. Please wait for your name to be called." : ""}
 						</div>
-					) : (
-						<div className="flex flex-col gap-4 py-2">
-							{/* Order summary */}
-							<div className="flex flex-col gap-1.5 max-h-48 overflow-y-auto">
-								{cart.map((item, i) => (
-									<div key={i} className="flex justify-between items-center text-sm border border-border rounded-lg px-3 py-2 bg-muted">
-										<span className="text-foreground font-medium">{item.displayName}</span>
-										<span className="font-bold text-muted-foreground shrink-0 ml-2">${item.cost.toFixed(2)}</span>
+						<p className="text-center text-base text-gray-400">
+							Order placed, please wait for your name to be called.
+						</p>
+						<Button
+							size="lg"
+							className="py-6 text-lg bg-blue-700 hover:bg-blue-800 text-white rounded-xl"
+							onClick={startNewOrder}
+						>
+							Start New Order
+						</Button>
+					</div>
+					{/* Review state — kept in DOM always, hidden when done */}
+					<div className="flex flex-col gap-4 py-2" style={{display: orderDone ? 'none' : undefined}}>
+						{/* Order summary */}
+						<div className="flex flex-col gap-1.5 max-h-48 overflow-y-auto">
+							{cart.map((item, i) => (
+								<div key={i} className="flex justify-between items-center text-sm border border-border rounded-lg px-3 py-2 bg-muted">
+									<span className="text-foreground font-medium">{item.displayName}</span>
+									<span className="font-bold text-muted-foreground shrink-0 ml-2">{`$${item.cost.toFixed(2)}`}</span>
+								</div>
+							))}
+							<div className="border-t border-border pt-2 mt-1 flex flex-col gap-1">
+								{discountPercent > 0 && (
+									<div className="flex justify-between text-sm text-green-600 dark:text-green-400 font-medium">
+										<span>{`Discount (${Math.round(discountPercent * 100)}% off)`}</span>
+										<span>{`-$${(cartTotal - discountedTotal).toFixed(2)}`}</span>
 									</div>
-								))}
-								<div className="border-t border-border pt-2 mt-1 flex flex-col gap-1">
-									{discountPercent > 0 && (
-										<div className="flex justify-between text-sm text-green-600 dark:text-green-400 font-medium">
-											<span>Discount ({Math.round(discountPercent * 100)}% off)</span>
-											<span>-${(cartTotal - discountedTotal).toFixed(2)}</span>
-										</div>
-									)}
-									{hasFreeTopping && freeToppingDiscount > 0 && (
-										<div className="flex justify-between text-sm text-violet-600 dark:text-violet-400 font-medium">
-											<span>Free Topping</span>
-											<span>-${freeToppingDiscount.toFixed(2)}</span>
-										</div>
-									)}
-									{/* Tax row */}
-									<div className="flex justify-between text-sm text-muted-foreground">
-										<span>Tax ({(TAX_RATE * 100).toFixed(2)}%)</span>
-										<span>${taxAmount.toFixed(2)}</span>
+								)}
+								{hasFreeTopping && freeToppingDiscount > 0 && (
+									<div className="flex justify-between text-sm text-violet-600 dark:text-violet-400 font-medium">
+										<span>Free Topping</span>
+										<span>{`-$${freeToppingDiscount.toFixed(2)}`}</span>
 									</div>
-									<div className="flex justify-between font-bold text-base text-foreground mt-1">
-										<span>Total</span>
-										<span>${totalWithTax.toFixed(2)}</span>  {/* ← was discountedTotal */}
-									</div>
+								)}
+								<div className="flex justify-between font-bold text-base text-foreground mt-1">
+									<span>Total</span>
+									<span>{`$${discountedTotal.toFixed(2)}`}</span>
 								</div>
 							</div>
+						</div>
 
-							<Button
-								size="lg"
-								className="py-6 text-lg bg-blue-700 hover:bg-blue-800 text-white rounded-xl"
-								onClick={handlePlaceOrder}
-								disabled={isSubmitting}
-								aria-label="Place your order"
-							>
-								{isSubmitting ? <Spinner data-icon="inline-end" /> : "Place Order"}
-							</Button>
-							<Button
-								variant="outline"
-								size="lg"
-								className="rounded-xl py-5 text-base"
-								onClick={() => setCheckoutOpen(false)}
-								disabled={isSubmitting}
+						<Button
+							size="lg"
+							className="py-6 text-lg bg-blue-700 hover:bg-blue-800 text-white rounded-xl"
+							onClick={handlePlaceOrder}
+							disabled={isSubmitting}
+							aria-label="Place your order"
+						>
+							{isSubmitting ? <Spinner data-icon="inline-end" /> : <span>Place Order</span>}
+						</Button>
+						<Button
+							variant="outline"
+							size="lg"
+							className="rounded-xl py-5 text-base"
+							onClick={() => setCheckoutOpen(false)}
+							disabled={isSubmitting}
 							>
 								Back
 							</Button>
 						</div>
-					)}
 				</DialogContent>
 			</Dialog>
 
