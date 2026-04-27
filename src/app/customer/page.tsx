@@ -23,6 +23,7 @@ export default async function CustomerPage() {
 			displayName: row.itemname as string,
 			cost: Number(row.cost),
 			category: (row.category as string) || "Tea",
+			featured: row.featured === true,
 		}));
 	} catch (err : any) {
 		console.error("Failed to fetch menu items for customer view:", err);

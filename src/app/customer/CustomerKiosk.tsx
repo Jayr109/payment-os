@@ -1033,7 +1033,8 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 												<span className="text-blue-700 dark:text-blue-400 font-bold text-xl">
 													{`$${drink.cost.toFixed(2)}`}
 												</span>
-												<Badge className="ml-auto">{drink.category}</Badge>
+												{drink.featured && <Badge className="ml-auto" variant="default">Featured</Badge>}
+												<Badge className={drink.featured ? "ml-2" : "ml-auto"} variant="secondary">{drink.category}</Badge>
 											</span>
 
 										</Button>
