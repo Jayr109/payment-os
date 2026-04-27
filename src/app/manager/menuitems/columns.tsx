@@ -51,7 +51,8 @@ export type MenuItem = {
 	id: number,
 	itemname: string,
 	cost: number,
-	active: boolean
+	active: boolean,
+	category: string,
 }
 
 export const columns: ColumnDef<MenuItem>[] = [
@@ -66,6 +67,10 @@ export const columns: ColumnDef<MenuItem>[] = [
 	{
 		accessorKey: "cost",
 		header: "Cost",
+	},
+	{
+		accessorKey: "category",
+		header: "Category",
 	},
 	{
 		accessorKey: "active",
@@ -133,6 +138,8 @@ async function pushMenuItemToDB(data: any) {
 	}
 }
 
+const CATEGORIES = ["Tea", "Coffee", "Juice", "Slushee"] as const;
+
 const formSchema = z.object({
 	id: z.coerce
 		.number()
@@ -145,6 +152,8 @@ const formSchema = z.object({
 	cost: z.coerce
 		.number()
 		.positive(),
+	category: z
+		.enum(CATEGORIES),
 	active: z
 		.boolean()
 })
@@ -156,6 +165,7 @@ export default function MenuItemsTable({data}: {data: MenuItem[]}) {
 			id: 0,
 			itemname: "",
 			cost: 0,
+			category: "Tea" as const,
 			active: false
 		}
 	});
@@ -231,6 +241,28 @@ export default function MenuItemsTable({data}: {data: MenuItem[]}) {
 													placeholder="Cost"
 													autoComplete="off"
 												/>
+												{fieldState.invalid && (
+													<FieldError errors={[fieldState.error]}/>
+												)}
+											</Field>
+										)}
+									/>
+									<Controller
+										name="category"
+										control={form.control}
+										render={({field, fieldState}) => (
+											<Field data-invalid={fieldState.invalid}>
+												<FieldLabel htmlFor="add-form-category">Category</FieldLabel>
+												<select
+													{...field}
+													id="add-form-category"
+													aria-invalid={fieldState.invalid}
+													className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring"
+												>
+													{CATEGORIES.map((c) => (
+														<option key={c} value={c}>{c}</option>
+													))}
+												</select>
 												{fieldState.invalid && (
 													<FieldError errors={[fieldState.error]}/>
 												)}
