@@ -3,6 +3,9 @@ import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbS
 import DataTable from "@/components/dataTable";
 import { columns, InventoryItem } from "@/app/manager/inventory/columns";
 import { queryTable } from "@/app/api/db";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/app/api/auth/[...nextauth]/route";
+import { redirect } from "next/navigation";
 
 async function getInventory(): Promise<InventoryItem[]> {
 	const rows = await queryTable('inventory');
@@ -10,6 +13,9 @@ async function getInventory(): Promise<InventoryItem[]> {
 }
 
 export default async function InventoryPage() {
+	const session = await getServerSession(authOptions);
+	if (!session) redirect("/login?callbackUrl=/manager/inventory");
+
 	const inventory = await getInventory();
 
 	return (

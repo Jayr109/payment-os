@@ -1,8 +1,10 @@
 import ManagerHeader from "@/app/manager/shared/managerHeader";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
-import DataTable from "@/components/dataTable";
-import { columns, Employee } from "@/app/manager/employees/columns";
+import EmployeesTable, { Employee } from "@/app/manager/employees/columns";
 import { queryTable } from "@/app/api/db";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/app/api/auth/[...nextauth]/route";
+import { redirect } from "next/navigation";
 
 async function getEmployees(): Promise<Employee[]> {
 	const rows = await queryTable('employees');
@@ -10,6 +12,9 @@ async function getEmployees(): Promise<Employee[]> {
 }
 
 export default async function EmployeesPage() {
+	const session = await getServerSession(authOptions);
+	if (!session) redirect("/login?callbackUrl=/manager/employees");
+
 	const employees = await getEmployees();
 
 	return (
@@ -35,8 +40,8 @@ export default async function EmployeesPage() {
 					</BreadcrumbList>
 				</Breadcrumb>
 			}/>
-			<div className="shrink-0 max-h-128 mx-4 my-4 overflow-auto">
-				<DataTable columns={columns} data={employees}/>
+			<div className="shrink-0 mx-4 my-4">
+				<EmployeesTable data={employees}/>
 			</div>
 			<div className="">
 			</div>

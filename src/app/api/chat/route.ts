@@ -18,9 +18,6 @@ interface MenuItem {
 	cost: number;
 }
 
-// We might need to make a new table in our db to aacount for toppings and check if we can still make them
-// Plus a handler that checks for items in our inventory to know if we can still make certain menu items/toppings
-
 const TOPPINGS = [
 	{ name: "Regular Pearls", price: 0.75 },
 	{ name: "Lychee Jelly", price: 0.75 },

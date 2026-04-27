@@ -33,17 +33,27 @@ export const allowedTables = new Set([
 // ── Generic ──────────────────────────────────────────────────────────────────
 
 export async function queryTable(table: string, limit = 50): Promise<any[]> {
-  const result = await pool.query(`SELECT * FROM ${table} LIMIT $1`, [limit]);
+  if (!allowedTables.has(table)) throw new Error(`Table "${table}" is not permitted`);
+  const result = await pool.query(`SELECT * FROM "${table}" LIMIT $1`, [limit]);
   return result.rows;
 }
 
+const IDENT_RE = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
+function assertIdent(s: string, kind: string): void {
+  if (typeof s !== 'string' || !IDENT_RE.test(s)) {
+    throw new Error(`Invalid ${kind} identifier`);
+  }
+}
+
 export async function insertRow(table: string, data: Record<string, unknown>): Promise<any> {
+  if (!allowedTables.has(table)) throw new Error(`Table "${table}" is not permitted`);
   const columns = Object.keys(data);
+  for (const c of columns) assertIdent(c, 'column');
   const values = Object.values(data);
   const columnList = columns.map((c) => `"${c}"`).join(', ');
   const paramList = columns.map((_, i) => `$${i + 1}`).join(', ');
   const result = await pool.query(
-    `INSERT INTO ${table} (${columnList}) VALUES (${paramList}) RETURNING *`,
+    `INSERT INTO "${table}" (${columnList}) VALUES (${paramList}) RETURNING *`,
     values
   );
   return result.rows[0];
@@ -56,8 +66,12 @@ export async function updateRow(
   conditionCol: string,
   conditionVal: string
 ): Promise<void> {
+  if (!allowedTables.has(tableName)) throw new Error(`Table "${tableName}" is not permitted`);
+  assertIdent(colToUpdate, 'column');
+  assertIdent(conditionCol, 'column');
   await pool.query(
-    `UPDATE ${tableName} SET ${colToUpdate} = ${newValue} WHERE ${conditionCol} = ${conditionVal}`
+    `UPDATE "${tableName}" SET "${colToUpdate}" = $1 WHERE "${conditionCol}" = $2`,
+    [newValue, conditionVal]
   );
 }
 
@@ -66,19 +80,20 @@ export async function deleteRow(
   conditionCol: string,
   conditionVal: string
 ): Promise<void> {
-  await pool.query(`DELETE FROM ${tableName} WHERE "${conditionCol}" = $1`, [conditionVal]);
+  if (!allowedTables.has(tableName)) throw new Error(`Table "${tableName}" is not permitted`);
+  assertIdent(conditionCol, 'column');
+  await pool.query(`DELETE FROM "${tableName}" WHERE "${conditionCol}" = $1`, [conditionVal]);
 }
 
 // ── Menu Items ────────────────────────────────────────────────────────────────
 
-export interface MenuItem {
+export interface ActiveMenuItem {
   drinkId: number;
   displayName: string;
   cost: number;
-
 }
 
-export async function getActiveMenuItems(): Promise<MenuItem[]> {
+export async function getActiveMenuItems(): Promise<ActiveMenuItem[]> {
   const result = await pool.query(
     'SELECT id, itemname, cost FROM menu_items WHERE active = true ORDER BY itemname'
   );
@@ -87,11 +102,6 @@ export async function getActiveMenuItems(): Promise<MenuItem[]> {
     displayName: row.itemname as string,
     cost: Number(row.cost),
   }));
-}
-
-export async function getMenuItems() {
-  
-
 }
 
 // ── Inventory Usage ───────────────────────────────────────────────────────────
@@ -248,82 +258,4 @@ export async function insertTransaction(
     [t_id, o_id, name, date, cost, tip, employeeid]
   );
   return result.rows[0];
-}
-
-interface CheckoutItem {
-  menuItemId: string;
-  name: string;
-  quantity: number;
-  inventoryItemIds: string[];
-}
-
-export async function checkout(
-  customerName: string,
-  employeeId: string,
-  items: CheckoutItem[],
-  cost: number,
-  tip: number,
-): Promise<{ order: any; transaction: any }> {
-  const client: PoolClient = await pool.connect();
-
-  try {
-    await client.query('BEGIN');
-    const now = new Date();
-
-    // 1. Insert order
-    const order = await insertOrder(customerName, now, client);
-
-    // 2. Insert transaction
-    const transaction = await insertTransaction(
-      order.id,
-      customerName,
-      now,
-      cost,
-      tip,
-      employeeId,
-      client,
-    );
-
-    // 3. Insert order-item connectors
-    if (items.length > 0) {
-      const values = items.map((item, i) => 
-      `($${i * 3 + 1}, $${i * 3 + 2}, $${i * 3 + 3})`)
-      .join(', ');
-
-      const params = items.flatMap(item => [
-        crypto.randomUUID(), order.id, item.menuItemId
-      ]);
-
-      await client.query(`INSERT INTO order_menu_item_connector (id, orderid, menuitemid) VALUES ${values}`, params);
-    }
-    
-    // 4. Decrement inventory for each consumed inventory row
-    const allInventoryIds = items.flatMap((item) =>
-      Array(item.quantity).fill(item.inventoryItemIds).flat(),
-    );
-
-    if (allInventoryIds.length > 0) {
-      // Decrement amount by 1 per use, and remove rows that hit 0
-      await client.query(
-        `UPDATE inventory
-         SET amount = amount - 1
-         WHERE id = ANY($1::uuid[])`,
-        [allInventoryIds],
-      );
-
-      await client.query(
-        `DELETE FROM inventory
-         WHERE id = ANY($1::uuid[]) AND amount <= 0`,
-        [allInventoryIds],
-      );
-    }
-
-    await client.query('COMMIT');
-    return { order, transaction };
-  } catch (error) {
-    await client.query('ROLLBACK');
-    throw error;
-  } finally {
-    client.release();
-  }
 }

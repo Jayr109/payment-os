@@ -20,7 +20,6 @@ import {
 import { Input } from "@/components/ui/input"
 
 import {useState} from "react";
-import {useRouter} from "next/navigation";
 import {VisuallyHidden} from "@radix-ui/react-visually-hidden";
 import {Toggle} from "@/components/ui/toggle";
 import {XIcon} from "lucide-react";
@@ -48,7 +47,11 @@ export interface OrderDrink {
 	displayName: string,
 	drinkId: number,
 	cost: number,
-	toppings: {[key: string]: boolean}
+	toppings: {[key: string]: boolean},
+	temperature: string,
+	iceLevel: string,
+	sugarLevel: string,
+	specialRequests: string,
 }
 
 const drinkToppings: ToppingDetails[] = [
@@ -70,22 +73,92 @@ const drinkToppings: ToppingDetails[] = [
 	{displayName: "Matcha Creama",         toppingId: "matchacreama",            price: 1.00},
 ];
 
+const TEMPERATURES = [
+	{ value: "iced", label: "Iced" },
+	{ value: "hot",  label: "Hot"  },
+];
+
+const ICE_LEVELS = [
+	{ value: "none",    label: "No Ice"    },
+	{ value: "light",   label: "Light Ice" },
+	{ value: "regular", label: "Regular"   },
+	{ value: "extra",   label: "Extra Ice" },
+];
+
+const SUGAR_LEVELS = [
+	{ value: "0%",   label: "0%"   },
+	{ value: "30%",  label: "30%"  },
+	{ value: "50%",  label: "50%"  },
+	{ value: "70%",  label: "70%"  },
+	{ value: "100%", label: "100%" },
+	{ value: "120%", label: "120%" },
+];
+
+function getCustomSummary(item: OrderDrink): string {
+	const parts: string[] = [item.temperature === "hot" ? "Hot" : "Iced"];
+	if (item.temperature !== "hot" && item.iceLevel !== "regular") {
+		const labels: Record<string, string> = { none: "No Ice", light: "Light Ice", extra: "Extra Ice" };
+		if (labels[item.iceLevel]) parts.push(labels[item.iceLevel]);
+	}
+	if (item.sugarLevel !== "100%") parts.push(`Sugar: ${item.sugarLevel}`);
+	if (item.specialRequests) parts.push(item.specialRequests);
+	return parts.join(" · ");
+}
+
+function OptionGroup({
+	label,
+	options,
+	value,
+	onChange,
+}: {
+	label: string;
+	options: { value: string; label: string }[];
+	value: string;
+	onChange: (v: string) => void;
+}) {
+	return (
+		<div className="flex flex-col gap-1.5">
+			<span className="text-sm font-medium text-muted-foreground">{label}</span>
+			<div className="flex flex-wrap gap-2">
+				{options.map((opt) => (
+					<button
+						key={opt.value}
+						type="button"
+						onClick={() => onChange(opt.value)}
+						aria-pressed={value === opt.value}
+						className={`px-3 py-1.5 rounded-lg text-sm font-medium border-2 transition-colors focus:outline-none focus:ring-2 focus:ring-ring ${
+							value === opt.value
+								? "bg-primary text-primary-foreground border-primary"
+								: "bg-background text-foreground border-border hover:bg-muted"
+						}`}
+					>
+						{opt.label}
+					</button>
+				))}
+			</div>
+		</div>
+	);
+}
+
 const checkoutFormSchema = z.object({
 	customerName: z
 		.string()
 		.min(3, "Customer name must be at least 3 charcaters.")
 		.max(64, "Customer name must not exceed 64 characters."),
-	tip: z.coerce
-		.number({ invalid_type_error: "Tip must be a number." })
-		.min(0, "Tip cannot be negative.")
-		.default(0),
+	tip: z
+		.number({ error: "Tip must be a number." })
+		.min(0, "Tip cannot be negative."),
 })
 
 async function pushDrinkConnectorToDB(drink: OrderDrink, orderId: string): Promise<boolean> {
 	let connector: {[key: string]: any} = {
 		id: v4(),
 		orderid: orderId,
-		menuitemid: drink.drinkId
+		menuitemid: drink.drinkId,
+		temperature: drink.temperature,
+		ice_level: drink.iceLevel,
+		sugar_level: drink.sugarLevel,
+		special_requests: drink.specialRequests || null,
 	};
 
 	for (const topping in drink.toppings) {
@@ -163,7 +236,6 @@ async function pushTransactionToDB(orderId: string, customerName: string, cost: 
 }
 
 export default function CashierDashboard({drinks, employeeId} : {drinks: DrinkDetails[], employeeId: number}) {
-	const router = useRouter();
 	// const drinks:DrinkDetails[] = [
 	// 	{displayName: "Classic Black Tea", drinkId: 0, cost: 4.75},
 	// 	{displayName: "Classic Green Tea", drinkId: 1, cost: 4.75},
@@ -196,11 +268,13 @@ export default function CashierDashboard({drinks, employeeId} : {drinks: DrinkDe
 	const [checkoutDrawerOpen, setCheckoutDrawerOpen] = useState(false);
 
 	const [drinkDetails, setDrinkDetails] = useState<DrinkDetails>();
-	const [drinkName, setDrinkName] = useState("");
-	const [drinkId, setDrinkId] = useState(-1);
 
 	const [currDrinkToppings, setCurrDrinkToppings] = useState<{[key: string]: boolean}>({});
 	const [currToppingCost, setCurrToppingCost] = useState<number>(0);
+	const [currTemperature, setCurrTemperature] = useState("iced");
+	const [currIceLevel, setCurrIceLevel] = useState("regular");
+	const [currSugarLevel, setCurrSugarLevel] = useState("100%");
+	const [currSpecialRequests, setCurrSpecialRequests] = useState("");
 
 	const [currDrinks, setCurrDrinks] = useState<OrderDrink[]>([]);
 
@@ -247,8 +321,18 @@ export default function CashierDashboard({drinks, employeeId} : {drinks: DrinkDe
 	return (
 		<div className="flex flex-row w-full shrink h-full overflow-y-auto">
 			{/* Drink order drawer */}
-			<Drawer open={drawerOpen} onOpenChange={(open) => { if (!open) { setCurrDrinkToppings({}); setCurrToppingCost(0); } setDrawerOpen(open); }}>
-				<DrawerContent>
+			<Drawer open={drawerOpen} onOpenChange={(open) => {
+				if (!open) {
+					setCurrDrinkToppings({});
+					setCurrToppingCost(0);
+					setCurrTemperature("iced");
+					setCurrIceLevel("regular");
+					setCurrSugarLevel("100%");
+					setCurrSpecialRequests("");
+				}
+				setDrawerOpen(open);
+			}}>
+				<DrawerContent className="overflow-y-auto max-h-[90vh]">
 					<DrawerHeader>
 						<DrawerTitle>{drinkDetails?.displayName}</DrawerTitle>
 						<DrawerDescription>${((drinkDetails?.cost ?? 0) + currToppingCost).toFixed(2)}</DrawerDescription>
@@ -272,6 +356,43 @@ export default function CashierDashboard({drinks, employeeId} : {drinks: DrinkDe
 							))
 						}
 					</div>
+
+					{/* Drink customizations */}
+					<div className="px-4 mt-4 flex flex-col gap-4">
+						<OptionGroup
+							label="Temperature"
+							options={TEMPERATURES}
+							value={currTemperature}
+							onChange={(v) => {
+								setCurrTemperature(v);
+								setCurrIceLevel(v === "hot" ? "none" : "regular");
+							}}
+						/>
+						{currTemperature === "iced" && (
+							<OptionGroup
+								label="Ice Level"
+								options={ICE_LEVELS}
+								value={currIceLevel}
+								onChange={setCurrIceLevel}
+							/>
+						)}
+						<OptionGroup
+							label="Sugar Level"
+							options={SUGAR_LEVELS}
+							value={currSugarLevel}
+							onChange={setCurrSugarLevel}
+						/>
+						<div className="flex flex-col gap-1.5">
+							<span className="text-sm font-medium text-muted-foreground">Special Requests</span>
+							<Input
+								type="text"
+								placeholder="e.g. extra hot, oat milk, less sweet…"
+								value={currSpecialRequests}
+								onChange={(e) => setCurrSpecialRequests(e.target.value)}
+							/>
+						</div>
+					</div>
+
 					<DrawerFooter>
 						<Button
 							size="lg"
@@ -282,9 +403,17 @@ export default function CashierDashboard({drinks, employeeId} : {drinks: DrinkDe
 									displayName: drinkDetails?.displayName ?? "",
 									cost: drinkCost,
 									toppings: {...currDrinkToppings},
+									temperature: currTemperature,
+									iceLevel: currIceLevel,
+									sugarLevel: currSugarLevel,
+									specialRequests: currSpecialRequests,
 								}]);
 								setCurrDrinkToppings({});
 								setCurrToppingCost(0);
+								setCurrTemperature("iced");
+								setCurrIceLevel("regular");
+								setCurrSugarLevel("100%");
+								setCurrSpecialRequests("");
 								setCurrCost(currCost + drinkCost);
 								setDrawerOpen(false);
 							}}
@@ -362,6 +491,7 @@ export default function CashierDashboard({drinks, employeeId} : {drinks: DrinkDe
 										{selectedToppings.length > 0 && (
 											<span className="text-xs text-muted-foreground">{selectedToppings.join(", ")}</span>
 										)}
+										<span className="text-xs text-muted-foreground">{getCustomSummary(drink)}</span>
 									</div>
 									<span className="text-sm font-medium shrink-0">${drink.cost.toFixed(2)}</span>
 								</Item>
@@ -382,7 +512,7 @@ export default function CashierDashboard({drinks, employeeId} : {drinks: DrinkDe
 							disabled={isCheckoutLoading}
 						>
 							{isCheckoutLoading && <Spinner data-icon="inline-end"/>}
-							Checkout
+							<span>Checkout</span>
 						</Button>
 						<DrawerClose asChild>
 							<Button size="lg" variant="outline">Back</Button>
@@ -396,7 +526,6 @@ export default function CashierDashboard({drinks, employeeId} : {drinks: DrinkDe
 				<Button variant="default" onClick={() => {setCheckoutDrawerOpen(true)}}>
 					Checkout
 				</Button>
-				<Button variant="secondary" onClick={() => router.push("/")}>Back</Button>
 			</div>
 			<div className="grid grid-cols-4 px-4 py-4 gap-4 grow overflow-y-auto">
 				{
@@ -405,8 +534,6 @@ export default function CashierDashboard({drinks, employeeId} : {drinks: DrinkDe
 						        onClick={() => {
 							        setDrinkDetails(item);
 							        setDrawerOpen(true);
-							        setDrinkName(item.displayName);
-							        setDrinkId(item.drinkId);
 						        }}
 						>
 							{item.displayName}
@@ -416,24 +543,43 @@ export default function CashierDashboard({drinks, employeeId} : {drinks: DrinkDe
 			</div>
 			<div className="flex flex-col basis-64 lg:basis-96 py-4 px-4 gap-4 bg-card border-l">
 				{
-					currDrinks.map((item, index) => (
-						<Item key={index} variant="outline" className="flex flex-row">
-							<p>{item.displayName}</p>
-							<Button size="icon" variant="destructive" className="ml-auto"
-							        onClick={() => {
-										setCurrCost(currCost - item.cost);
-								        let newDrinks = currDrinks.toSpliced(index, 1);
-								        console.log(newDrinks);
-								        setCurrDrinks(newDrinks);
-							        }}
-							>
-								<XIcon/>
-							</Button>
-						</Item>
-					))
+					currDrinks.map((item, index) => {
+						const selectedToppings = Object.entries(item.toppings)
+							.filter(([, sel]) => sel)
+							.map(([id]) => drinkToppings.find((t) => t.toppingId === id)?.displayName)
+							.filter(Boolean) as string[];
+						const itemAriaLabel =
+							selectedToppings.length > 0
+								? `${item.displayName} with ${selectedToppings.join(", ")}, $${item.cost.toFixed(2)}`
+								: `${item.displayName}, $${item.cost.toFixed(2)}`;
+						return (
+							<Item key={index} variant="outline" className="flex flex-row items-start" aria-label={itemAriaLabel}>
+								<div className="flex flex-col gap-0.5 min-w-0 flex-1">
+									<p className="font-medium leading-tight">{item.displayName}</p>
+									{selectedToppings.length > 0 && (
+										<p className="text-xs text-muted-foreground">
+											{selectedToppings.join(", ")}
+										</p>
+									)}
+									<p className="text-xs text-muted-foreground">{getCustomSummary(item)}</p>
+									<p className="text-sm font-semibold">{`$${item.cost.toFixed(2)}`}</p>
+								</div>
+								<Button size="icon" variant="destructive" className="ml-auto shrink-0"
+								        aria-label={`Remove ${item.displayName} from order`}
+								        onClick={() => {
+											setCurrCost(currCost - item.cost);
+									        const newDrinks = currDrinks.toSpliced(index, 1);
+									        setCurrDrinks(newDrinks);
+								        }}
+								>
+									<XIcon aria-hidden="true"/>
+								</Button>
+							</Item>
+						);
+					})
 				}
 				<Item variant="outline" className="mt-auto">
-					${currCost.toFixed(2)}
+					<span key={currCost}>{`$${currCost.toFixed(2)}`}</span>
 				</Item>
 			</div>
 		</div>

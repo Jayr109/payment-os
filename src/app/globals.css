@@ -127,3 +127,40 @@
     @apply font-sans;
 	}
 }
+
+/* High-contrast Google Translate widget for accessibility (WCAG AA: ≥4.5:1) */
+#google_translate_element .goog-te-gadget,
+#google_translate_element .goog-te-gadget > span,
+#google_translate_element .goog-te-gadget a {
+  color: #ffffff !important;
+  font-size: 0.95rem !important;
+  font-weight: 600 !important;
+}
+#google_translate_element select.goog-te-combo option {
+  color: #0b1d4a !important;
+  background-color: #ffffff !important;
+  font-weight: 600 !important;
+}
+#google_translate_element .goog-te-gadget {
+  background-color: #1e3a8a !important; /* deep blue 900 */
+  border: 2px solid #ffffff !important;
+  border-radius: 0.5rem !important;
+  padding: 0.25rem 0.5rem !important;
+}
+#google_translate_element select.goog-te-combo {
+  background-color: #ffffff !important;
+  color: #0b1d4a !important; /* near-black blue, contrast ratio >12:1 against white */
+  border: 2px solid #0b1d4a !important;
+  border-radius: 0.375rem !important;
+  padding: 0.25rem 0.5rem !important;
+  font-weight: 700 !important;
+  font-size: 0.95rem !important;
+  cursor: pointer;
+}
+#google_translate_element select.goog-te-combo:focus-visible {
+  outline: 3px solid #fbbf24 !important; /* amber 400 — meets non-text contrast on dark */
+  outline-offset: 2px !important;
+}
+#google_translate_element select.goog-te-combo:hover {
+  background-color: #f1f5f9 !important;
+}
