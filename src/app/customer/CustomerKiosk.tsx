@@ -1043,31 +1043,6 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 
 					{/* Scrollable toppings — constrained so footer is always visible */}
 					<div className="px-4 overflow-y-auto flex-1 pb-2">
-						<fieldset className="border-0 p-0 m-0">
-							<legend className="text-base text-gray-600 mb-3 font-medium">
-								Choose your toppings (optional):
-							</legend>
-							<div className="grid grid-cols-3 sm:grid-cols-4 gap-3" role="group">
-								{TOPPINGS.map((topping) => (
-									<Toggle
-										key={topping.toppingId}
-										variant="outline"
-										className="py-6 text-base flex flex-col gap-1 rounded-xl h-auto"
-										aria-label={`${topping.displayName}, add $${topping.price.toFixed(2)}`}
-										onPressedChange={(pressed) => {
-											setCurrToppings((prev) => ({ ...prev, [topping.toppingId]: pressed }));
-											setToppingCost((prev) => pressed ? prev + topping.price : prev - topping.price);
-										}}
-									>
-										<span>{topping.displayName}</span>
-										<span className="text-xs text-muted-foreground">
-											{`+$${topping.price.toFixed(2)}`}
-										</span>
-									</Toggle>
-								))}
-							</div>
-						</fieldset>
-
 						{/* Drink customizations */}
 						<fieldset className="border-0 p-0 m-0 mt-5">
 							<legend className="text-base text-gray-600 mb-3 font-medium">
@@ -1100,6 +1075,31 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 							</div>
 						</fieldset>
 
+						<fieldset className="border-0 p-0 m-0">
+							<legend className="text-base text-gray-600 mb-3 font-medium">
+								Choose your toppings (optional):
+							</legend>
+							<div className="grid grid-cols-3 sm:grid-cols-4 gap-3" role="group">
+								{TOPPINGS.map((topping) => (
+									<Toggle
+										key={topping.toppingId}
+										variant="outline"
+										className="py-6 text-base flex flex-col gap-1 rounded-xl h-auto"
+										aria-label={`${topping.displayName}, add $${topping.price.toFixed(2)}`}
+										onPressedChange={(pressed) => {
+											setCurrToppings((prev) => ({ ...prev, [topping.toppingId]: pressed }));
+											setToppingCost((prev) => pressed ? prev + topping.price : prev - topping.price);
+										}}
+									>
+										<span>{topping.displayName}</span>
+										<span className="text-xs text-muted-foreground">
+											{`+$${topping.price.toFixed(2)}`}
+										</span>
+									</Toggle>
+								))}
+							</div>
+						</fieldset>
+
 						{/* Live total announcement for screen readers */}
 						<div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
 							{customizeOpen && selectedDrink
@@ -1114,7 +1114,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 							className="py-6 text-lg bg-blue-700 hover:bg-blue-800 text-white rounded-xl boarder-0 w-full"
 							onClick={addToCart}
 							aria-label={`Add ${selectedDrink?.displayName} to order for $${((selectedDrink?.cost ?? 0) + toppingCost).toFixed(2)}`}
-						>	
+						>
 							{`Add to Order — $${((selectedDrink?.cost ?? 0) + toppingCost).toFixed(2)}`}
 						</Button>
 						<DrawerClose asChild>
