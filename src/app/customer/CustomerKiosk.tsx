@@ -40,6 +40,7 @@ interface OrderDrink {
 	displayName: string;
 	cost: number;
 	toppings: { [key: string]: boolean };
+	size: string;
 	temperature: string;
 	iceLevel: string;
 	sugarLevel: string;
@@ -247,6 +248,16 @@ const SUGAR_LEVELS = [
 	{ value: "120%", label: "120%" },
 ];
 
+const SIZES = [
+	{ value: "medium", label: "Medium" },
+	{ value: "large",  label: "Large (+$1.00)" },
+];
+
+const SIZE_EXTRA_COST: Record<string, number> = {
+	medium: 0,
+	large: 1.00,
+};
+
 // ─── SVG Helpers ──────────────────────────────────────────────────────────────
 
 function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
@@ -264,7 +275,8 @@ function segmentPath(cx: number, cy: number, r: number, startDeg: number, endDeg
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function getCustomSummary(item: OrderDrink): string {
-	const parts: string[] = [item.temperature === "hot" ? "Hot" : "Iced"];
+	const parts: string[] = [item.size === "large" ? "Large" : "Medium"];
+	parts.push(item.temperature === "hot" ? "Hot" : "Iced");
 	if (item.temperature !== "hot" && item.iceLevel !== "regular") {
 		const labels: Record<string, string> = { none: "No Ice", light: "Light Ice", extra: "Extra Ice" };
 		if (labels[item.iceLevel]) parts.push(labels[item.iceLevel]);
@@ -387,6 +399,8 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 	const [currTemperature, setCurrTemperature] = useState("iced");
 	const [currIceLevel, setCurrIceLevel] = useState("regular");
 	const [currSugarLevel, setCurrSugarLevel] = useState("100%");
+	const [currSize, setCurrSize] = useState("medium");
+	const [sizeCost, setSizeCost] = useState(0);
 
 	// Discount wheel dialog
 	const [wheelOpen, setWheelOpen] = useState(false);
@@ -632,12 +646,14 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 		setCurrTemperature("iced");
 		setCurrIceLevel("regular");
 		setCurrSugarLevel("100%");
+		setCurrSize("medium");
+		setSizeCost(0);
 		setCustomizeOpen(true);
 	}
 
 	function addToCart() {
 		if (!selectedDrink) return;
-		const totalItemCost = selectedDrink.cost + toppingCost;
+		const totalItemCost = selectedDrink.cost + toppingCost + sizeCost;
 		const newCount = cart.length + 1;
 		setCart((prev) => [
 			...prev,
@@ -645,6 +661,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 				...selectedDrink,
 				cost: totalItemCost,
 				toppings: { ...currToppings },
+				size: currSize,
 				temperature: currTemperature,
 				iceLevel: currIceLevel,
 				sugarLevel: currSugarLevel,
@@ -660,6 +677,8 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 		setCurrTemperature("iced");
 		setCurrIceLevel("regular");
 		setCurrSugarLevel("100%");
+		setCurrSize("medium");
+		setSizeCost(0);
 	}
 
 	const removeFromCart = useCallback((index: number) => {
@@ -769,6 +788,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 						id: v4(),
 						orderid: orderId,
 						menuitemid: drink.drinkId,
+						size: drink.size,
 						temperature: drink.temperature,
 						ice_level: drink.iceLevel,
 						sugar_level: drink.sugarLevel,
@@ -1080,6 +1100,8 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 						setCurrTemperature("iced");
 						setCurrIceLevel("regular");
 						setCurrSugarLevel("100%");
+						setCurrSize("medium");
+						setSizeCost(0);
 					}
 					setCustomizeOpen(open);
 				}}
@@ -1088,7 +1110,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 					<DrawerHeader className="shrink-0">
 						<DrawerTitle ref={customizeTitleRef} tabIndex={-1} className="text-2xl outline-none">{selectedDrink?.displayName}</DrawerTitle>
 						<DrawerDescription className="text-xl font-semibold text-blue-700">
-							{`$${((selectedDrink?.cost ?? 0) + toppingCost).toFixed(2)}`}
+							{`$${((selectedDrink?.cost ?? 0) + toppingCost + sizeCost).toFixed(2)}`}
 						</DrawerDescription>
 					</DrawerHeader>
 
@@ -1100,6 +1122,15 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 								Customize your drink:
 							</legend>
 							<div className="flex flex-col gap-4">
+								<OptionGroup
+									label="Size"
+									options={SIZES}
+									value={currSize}
+									onChange={(v) => {
+										setCurrSize(v);
+										setSizeCost(SIZE_EXTRA_COST[v] ?? 0);
+									}}
+								/>
 								<OptionGroup
 									label="Temperature"
 									options={TEMPERATURES}
@@ -1164,9 +1195,9 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 							size="lg"
 							className="py-6 text-lg bg-blue-700 hover:bg-blue-800 text-white rounded-xl boarder-0 w-full"
 							onClick={addToCart}
-							aria-label={`Add ${selectedDrink?.displayName} to order for $${((selectedDrink?.cost ?? 0) + toppingCost).toFixed(2)}`}
+							aria-label={`Add ${selectedDrink?.displayName} to order for $${((selectedDrink?.cost ?? 0) + toppingCost + sizeCost).toFixed(2)}`}
 						>
-							{`Add to Order — $${((selectedDrink?.cost ?? 0) + toppingCost).toFixed(2)}`}
+							{`Add to Order — $${((selectedDrink?.cost ?? 0) + toppingCost + sizeCost).toFixed(2)}`}
 						</Button>
 						<DrawerClose asChild>
 							<Button size="lg" variant="outline" className="rounded-xl py-6 text-lg">
