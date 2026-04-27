@@ -6,6 +6,7 @@ export interface DrinkDetails {
 	displayName: string;
 	cost: number;
 	category: string;
+	featured?: boolean;
 }
 
 export default async function CustomerPage() {

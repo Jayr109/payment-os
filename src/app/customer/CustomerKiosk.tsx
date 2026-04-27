@@ -1013,6 +1013,11 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 							<div className="grid grid-cols-2 lg:grid-cols-3 gap-4" role="tabpanel">
 								{drinks
 									.filter((d) => activeCategory === "All" || d.category === activeCategory)
+									.sort((drink1, drink2) => {
+										if (drink1.featured && !drink2.featured) return -1;
+										if (!drink1.featured && drink2.featured) return 1;
+										return 0;
+									})
 									.map((drink) => (
 										<Button
 											key={drink.drinkId}
@@ -1024,9 +1029,13 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 											<span className="text-lg font-semibold text-foreground leading-tight">
 												{drink.displayName}
 											</span>
-											<span className="text-blue-700 dark:text-blue-400 font-bold text-xl">
-												{`$${drink.cost.toFixed(2)}`}
+											<span className="inline-flex justify-between w-full items-end">
+												<span className="text-blue-700 dark:text-blue-400 font-bold text-xl">
+													{`$${drink.cost.toFixed(2)}`}
+												</span>
+												<Badge className="ml-auto">{drink.category}</Badge>
 											</span>
+
 										</Button>
 									))}
 							</div>
