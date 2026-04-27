@@ -24,7 +24,7 @@ import {
 import { Toggle } from "@/components/ui/toggle";
 import { Badge } from "@/components/ui/badge";
 import { Spinner } from "@/components/ui/spinner";
-import { XIcon, ShoppingCartIcon, MessageCircleIcon, SendIcon, RefreshCwIcon } from "lucide-react";
+import { XIcon, ShoppingCartIcon, MessageCircleIcon, SendIcon, RefreshCwIcon, Volume2Icon, VolumeXIcon } from "lucide-react";
 import { v4 } from "uuid";
 import type { DrinkDetails } from "@/app/customer/page";
 
@@ -40,6 +40,9 @@ interface OrderDrink {
 	displayName: string;
 	cost: number;
 	toppings: { [key: string]: boolean };
+	temperature: string;
+	iceLevel: string;
+	sugarLevel: string;
 }
 
 interface WheelSegment {
@@ -223,6 +226,27 @@ const SEG_COUNT = WHEEL_SEGMENTS.length;
 const SEG_ANGLE = 360 / SEG_COUNT;
 const CX = 150, CY = 150, R = 128, R_LABEL = 88;
 
+const TEMPERATURES = [
+	{ value: "iced", label: "Iced" },
+	{ value: "hot",  label: "Hot"  },
+];
+
+const ICE_LEVELS = [
+	{ value: "none",    label: "No Ice"     },
+	{ value: "light",   label: "Light Ice"  },
+	{ value: "regular", label: "Regular"    },
+	{ value: "extra",   label: "Extra Ice"  },
+];
+
+const SUGAR_LEVELS = [
+	{ value: "0%",   label: "0%"   },
+	{ value: "30%",  label: "30%"  },
+	{ value: "50%",  label: "50%"  },
+	{ value: "70%",  label: "70%"  },
+	{ value: "100%", label: "100%" },
+	{ value: "120%", label: "120%" },
+];
+
 // ─── SVG Helpers ──────────────────────────────────────────────────────────────
 
 function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
@@ -235,6 +259,53 @@ function segmentPath(cx: number, cy: number, r: number, startDeg: number, endDeg
 	const e = polarToCartesian(cx, cy, r, endDeg);
 	const large = endDeg - startDeg > 180 ? 1 : 0;
 	return `M ${cx} ${cy} L ${s.x.toFixed(2)} ${s.y.toFixed(2)} A ${r} ${r} 0 ${large} 1 ${e.x.toFixed(2)} ${e.y.toFixed(2)} Z`;
+}
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+function getCustomSummary(item: OrderDrink): string {
+	const parts: string[] = [item.temperature === "hot" ? "Hot" : "Iced"];
+	if (item.temperature !== "hot" && item.iceLevel !== "regular") {
+		const labels: Record<string, string> = { none: "No Ice", light: "Light Ice", extra: "Extra Ice" };
+		if (labels[item.iceLevel]) parts.push(labels[item.iceLevel]);
+	}
+	if (item.sugarLevel !== "100%") parts.push(`Sugar: ${item.sugarLevel}`);
+	return parts.join(" · ");
+}
+
+function OptionGroup({
+	label,
+	options,
+	value,
+	onChange,
+}: {
+	label: string;
+	options: { value: string; label: string }[];
+	value: string;
+	onChange: (v: string) => void;
+}) {
+	return (
+		<div className="flex flex-col gap-2">
+			<span className="text-sm font-medium text-gray-600">{label}</span>
+			<div className="flex flex-wrap gap-2" role="group" aria-label={label}>
+				{options.map((opt) => (
+					<button
+						key={opt.value}
+						type="button"
+						onClick={() => onChange(opt.value)}
+						aria-pressed={value === opt.value}
+						className={`px-3 py-1.5 rounded-lg text-sm font-medium border-2 transition-colors focus:outline-none focus:ring-2 focus:ring-blue-400 ${
+							value === opt.value
+								? "bg-blue-700 text-white border-blue-700"
+								: "bg-background text-foreground border-border hover:bg-muted"
+						}`}
+					>
+						{opt.label}
+					</button>
+				))}
+			</div>
+		</div>
+	);
 }
 
 // ─── CartItem ─────────────────────────────────────────────────────────────────
@@ -266,6 +337,9 @@ const CartItem = memo(function CartItem({
 						{toppingNames.join(", ")}
 					</div>
 				)}
+				<div className="text-xs text-muted-foreground mt-0.5">
+					{getCustomSummary(item)}
+				</div>
 				<div className="text-blue-700 dark:text-blue-400 font-semibold text-sm mt-1">
 					{`$${item.cost.toFixed(2)}`}
 				</div>
@@ -299,6 +373,9 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 	const [selectedDrink, setSelectedDrink] = useState<DrinkDetails | null>(null);
 	const [currToppings, setCurrToppings] = useState<{ [id: string]: boolean }>({});
 	const [toppingCost, setToppingCost] = useState(0);
+	const [currTemperature, setCurrTemperature] = useState("iced");
+	const [currIceLevel, setCurrIceLevel] = useState("regular");
+	const [currSugarLevel, setCurrSugarLevel] = useState("100%");
 
 	// Discount wheel dialog
 	const [wheelOpen, setWheelOpen] = useState(false);
@@ -315,6 +392,9 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 	const [checkoutOpen, setCheckoutOpen] = useState(false);
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [orderDone, setOrderDone] = useState(false);
+
+	// Windows Narrator toggle
+	const [narratorOn, setNarratorOn] = useState(false);
 
 	// Chat widget
 	const [chatOpen, setChatOpen] = useState(false);
@@ -363,6 +443,24 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 		const id = setTimeout(() => checkoutTitleRef.current?.focus(), 100);
 		return () => clearTimeout(id);
 	}, [checkoutOpen]);
+
+	// Check initial Narrator state on mount
+	useEffect(() => {
+		fetch("/api/narrator")
+			.then((r) => r.json())
+			.then((d) => setNarratorOn(d.running ?? false))
+			.catch(() => {});
+	}, []);
+
+	async function toggleNarrator() {
+		try {
+			const res = await fetch("/api/narrator", { method: "POST" });
+			const data = await res.json();
+			setNarratorOn(data.running ?? false);
+		} catch {
+			// silently ignore — narrator toggle is best-effort
+		}
+	}
 
 	// Sync <html lang> with the active Google Translate target so screen readers
 	// switch to the matching pronunciation/voice rules.
@@ -517,6 +615,9 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 		setSelectedDrink(drink);
 		setCurrToppings({});
 		setToppingCost(0);
+		setCurrTemperature("iced");
+		setCurrIceLevel("regular");
+		setCurrSugarLevel("100%");
 		setCustomizeOpen(true);
 	}
 
@@ -526,7 +627,14 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 		const newCount = cart.length + 1;
 		setCart((prev) => [
 			...prev,
-			{ ...selectedDrink, cost: totalItemCost, toppings: { ...currToppings } },
+			{
+				...selectedDrink,
+				cost: totalItemCost,
+				toppings: { ...currToppings },
+				temperature: currTemperature,
+				iceLevel: currIceLevel,
+				sugarLevel: currSugarLevel,
+			},
 		]);
 		setCartTotal((prev) => prev + totalItemCost);
 		setCartAnnouncement(
@@ -535,6 +643,9 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 		setCustomizeOpen(false);
 		setCurrToppings({});
 		setToppingCost(0);
+		setCurrTemperature("iced");
+		setCurrIceLevel("regular");
+		setCurrSugarLevel("100%");
 	}
 
 	const removeFromCart = useCallback((index: number) => {
@@ -631,6 +742,9 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 						id: v4(),
 						orderid: orderId,
 						menuitemid: drink.drinkId,
+						temperature: drink.temperature,
+						ice_level: drink.iceLevel,
+						sugar_level: drink.sugarLevel,
 					};
 					for (const [k, v] of Object.entries(drink.toppings)) {
 						if (v) connector[k] = true;
@@ -789,6 +903,20 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 						<RefreshCwIcon className="w-4 h-4" aria-hidden="true" />
 						<span>Refresh</span>
 					</button>
+					<button
+						type="button"
+						onClick={toggleNarrator}
+						translate="no"
+						aria-label={narratorOn ? "Turn off screen reader" : "Turn on screen reader"}
+						aria-pressed={narratorOn}
+						className="flex items-center gap-1 px-3 py-1.5 rounded-lg border-2 border-white bg-blue-700 hover:bg-blue-600 text-white text-sm font-semibold focus:outline-none focus:ring-3 focus:ring-amber-400 focus:ring-offset-2 focus:ring-offset-blue-900"
+					>
+						{narratorOn
+							? <Volume2Icon className="w-4 h-4" aria-hidden="true" />
+							: <VolumeXIcon className="w-4 h-4" aria-hidden="true" />
+						}
+						<span>Screen Reader</span>
+					</button>
 					<div
 						className="flex items-center gap-2 text-blue-100"
 						aria-label={`${cart.length} item${cart.length !== 1 ? "s" : ""} in your order`}
@@ -895,7 +1023,13 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 			<Drawer
 				open={customizeOpen}
 				onOpenChange={(open) => {
-					if (!open) { setCurrToppings({}); setToppingCost(0); }
+					if (!open) {
+						setCurrToppings({});
+						setToppingCost(0);
+						setCurrTemperature("iced");
+						setCurrIceLevel("regular");
+						setCurrSugarLevel("100%");
+					}
 					setCustomizeOpen(open);
 				}}
 			>
@@ -933,6 +1067,39 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 								))}
 							</div>
 						</fieldset>
+
+						{/* Drink customizations */}
+						<fieldset className="border-0 p-0 m-0 mt-5">
+							<legend className="text-base text-gray-600 mb-3 font-medium">
+								Customize your drink:
+							</legend>
+							<div className="flex flex-col gap-4">
+								<OptionGroup
+									label="Temperature"
+									options={TEMPERATURES}
+									value={currTemperature}
+									onChange={(v) => {
+										setCurrTemperature(v);
+										setCurrIceLevel(v === "hot" ? "none" : "regular");
+									}}
+								/>
+								{currTemperature === "iced" && (
+									<OptionGroup
+										label="Ice Level"
+										options={ICE_LEVELS}
+										value={currIceLevel}
+										onChange={setCurrIceLevel}
+									/>
+								)}
+								<OptionGroup
+									label="Sugar Level"
+									options={SUGAR_LEVELS}
+									value={currSugarLevel}
+									onChange={setCurrSugarLevel}
+								/>
+							</div>
+						</fieldset>
+
 						{/* Live total announcement for screen readers */}
 						<div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
 							{customizeOpen && selectedDrink
@@ -1154,8 +1321,11 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 						{/* Order summary */}
 						<div className="flex flex-col gap-1.5 max-h-48 overflow-y-auto">
 							{cart.map((item, i) => (
-								<div key={i} className="flex justify-between items-center text-sm border border-border rounded-lg px-3 py-2 bg-muted">
-									<span className="text-foreground font-medium">{item.displayName}</span>
+								<div key={i} className="flex justify-between items-start text-sm border border-border rounded-lg px-3 py-2 bg-muted">
+									<div className="flex flex-col">
+										<span className="text-foreground font-medium">{item.displayName}</span>
+										<span className="text-xs text-muted-foreground">{getCustomSummary(item)}</span>
+									</div>
 									<span className="font-bold text-muted-foreground shrink-0 ml-2">{`$${item.cost.toFixed(2)}`}</span>
 								</div>
 							))}

@@ -47,7 +47,11 @@ export interface OrderDrink {
 	displayName: string,
 	drinkId: number,
 	cost: number,
-	toppings: {[key: string]: boolean}
+	toppings: {[key: string]: boolean},
+	temperature: string,
+	iceLevel: string,
+	sugarLevel: string,
+	specialRequests: string,
 }
 
 const drinkToppings: ToppingDetails[] = [
@@ -69,6 +73,73 @@ const drinkToppings: ToppingDetails[] = [
 	{displayName: "Matcha Creama",         toppingId: "matchacreama",            price: 1.00},
 ];
 
+const TEMPERATURES = [
+	{ value: "iced", label: "Iced" },
+	{ value: "hot",  label: "Hot"  },
+];
+
+const ICE_LEVELS = [
+	{ value: "none",    label: "No Ice"    },
+	{ value: "light",   label: "Light Ice" },
+	{ value: "regular", label: "Regular"   },
+	{ value: "extra",   label: "Extra Ice" },
+];
+
+const SUGAR_LEVELS = [
+	{ value: "0%",   label: "0%"   },
+	{ value: "30%",  label: "30%"  },
+	{ value: "50%",  label: "50%"  },
+	{ value: "70%",  label: "70%"  },
+	{ value: "100%", label: "100%" },
+	{ value: "120%", label: "120%" },
+];
+
+function getCustomSummary(item: OrderDrink): string {
+	const parts: string[] = [item.temperature === "hot" ? "Hot" : "Iced"];
+	if (item.temperature !== "hot" && item.iceLevel !== "regular") {
+		const labels: Record<string, string> = { none: "No Ice", light: "Light Ice", extra: "Extra Ice" };
+		if (labels[item.iceLevel]) parts.push(labels[item.iceLevel]);
+	}
+	if (item.sugarLevel !== "100%") parts.push(`Sugar: ${item.sugarLevel}`);
+	if (item.specialRequests) parts.push(item.specialRequests);
+	return parts.join(" · ");
+}
+
+function OptionGroup({
+	label,
+	options,
+	value,
+	onChange,
+}: {
+	label: string;
+	options: { value: string; label: string }[];
+	value: string;
+	onChange: (v: string) => void;
+}) {
+	return (
+		<div className="flex flex-col gap-1.5">
+			<span className="text-sm font-medium text-muted-foreground">{label}</span>
+			<div className="flex flex-wrap gap-2">
+				{options.map((opt) => (
+					<button
+						key={opt.value}
+						type="button"
+						onClick={() => onChange(opt.value)}
+						aria-pressed={value === opt.value}
+						className={`px-3 py-1.5 rounded-lg text-sm font-medium border-2 transition-colors focus:outline-none focus:ring-2 focus:ring-ring ${
+							value === opt.value
+								? "bg-primary text-primary-foreground border-primary"
+								: "bg-background text-foreground border-border hover:bg-muted"
+						}`}
+					>
+						{opt.label}
+					</button>
+				))}
+			</div>
+		</div>
+	);
+}
+
 const checkoutFormSchema = z.object({
 	customerName: z
 		.string()
@@ -83,7 +154,11 @@ async function pushDrinkConnectorToDB(drink: OrderDrink, orderId: string): Promi
 	let connector: {[key: string]: any} = {
 		id: v4(),
 		orderid: orderId,
-		menuitemid: drink.drinkId
+		menuitemid: drink.drinkId,
+		temperature: drink.temperature,
+		ice_level: drink.iceLevel,
+		sugar_level: drink.sugarLevel,
+		special_requests: drink.specialRequests || null,
 	};
 
 	for (const topping in drink.toppings) {
@@ -196,6 +271,10 @@ export default function CashierDashboard({drinks, employeeId} : {drinks: DrinkDe
 
 	const [currDrinkToppings, setCurrDrinkToppings] = useState<{[key: string]: boolean}>({});
 	const [currToppingCost, setCurrToppingCost] = useState<number>(0);
+	const [currTemperature, setCurrTemperature] = useState("iced");
+	const [currIceLevel, setCurrIceLevel] = useState("regular");
+	const [currSugarLevel, setCurrSugarLevel] = useState("100%");
+	const [currSpecialRequests, setCurrSpecialRequests] = useState("");
 
 	const [currDrinks, setCurrDrinks] = useState<OrderDrink[]>([]);
 
@@ -242,8 +321,18 @@ export default function CashierDashboard({drinks, employeeId} : {drinks: DrinkDe
 	return (
 		<div className="flex flex-row w-full shrink h-full overflow-y-auto">
 			{/* Drink order drawer */}
-			<Drawer open={drawerOpen} onOpenChange={(open) => { if (!open) { setCurrDrinkToppings({}); setCurrToppingCost(0); } setDrawerOpen(open); }}>
-				<DrawerContent>
+			<Drawer open={drawerOpen} onOpenChange={(open) => {
+				if (!open) {
+					setCurrDrinkToppings({});
+					setCurrToppingCost(0);
+					setCurrTemperature("iced");
+					setCurrIceLevel("regular");
+					setCurrSugarLevel("100%");
+					setCurrSpecialRequests("");
+				}
+				setDrawerOpen(open);
+			}}>
+				<DrawerContent className="overflow-y-auto max-h-[90vh]">
 					<DrawerHeader>
 						<DrawerTitle>{drinkDetails?.displayName}</DrawerTitle>
 						<DrawerDescription>${((drinkDetails?.cost ?? 0) + currToppingCost).toFixed(2)}</DrawerDescription>
@@ -267,6 +356,43 @@ export default function CashierDashboard({drinks, employeeId} : {drinks: DrinkDe
 							))
 						}
 					</div>
+
+					{/* Drink customizations */}
+					<div className="px-4 mt-4 flex flex-col gap-4">
+						<OptionGroup
+							label="Temperature"
+							options={TEMPERATURES}
+							value={currTemperature}
+							onChange={(v) => {
+								setCurrTemperature(v);
+								setCurrIceLevel(v === "hot" ? "none" : "regular");
+							}}
+						/>
+						{currTemperature === "iced" && (
+							<OptionGroup
+								label="Ice Level"
+								options={ICE_LEVELS}
+								value={currIceLevel}
+								onChange={setCurrIceLevel}
+							/>
+						)}
+						<OptionGroup
+							label="Sugar Level"
+							options={SUGAR_LEVELS}
+							value={currSugarLevel}
+							onChange={setCurrSugarLevel}
+						/>
+						<div className="flex flex-col gap-1.5">
+							<span className="text-sm font-medium text-muted-foreground">Special Requests</span>
+							<Input
+								type="text"
+								placeholder="e.g. extra hot, oat milk, less sweet…"
+								value={currSpecialRequests}
+								onChange={(e) => setCurrSpecialRequests(e.target.value)}
+							/>
+						</div>
+					</div>
+
 					<DrawerFooter>
 						<Button
 							size="lg"
@@ -277,9 +403,17 @@ export default function CashierDashboard({drinks, employeeId} : {drinks: DrinkDe
 									displayName: drinkDetails?.displayName ?? "",
 									cost: drinkCost,
 									toppings: {...currDrinkToppings},
+									temperature: currTemperature,
+									iceLevel: currIceLevel,
+									sugarLevel: currSugarLevel,
+									specialRequests: currSpecialRequests,
 								}]);
 								setCurrDrinkToppings({});
 								setCurrToppingCost(0);
+								setCurrTemperature("iced");
+								setCurrIceLevel("regular");
+								setCurrSugarLevel("100%");
+								setCurrSpecialRequests("");
 								setCurrCost(currCost + drinkCost);
 								setDrawerOpen(false);
 							}}
@@ -357,6 +491,7 @@ export default function CashierDashboard({drinks, employeeId} : {drinks: DrinkDe
 										{selectedToppings.length > 0 && (
 											<span className="text-xs text-muted-foreground">{selectedToppings.join(", ")}</span>
 										)}
+										<span className="text-xs text-muted-foreground">{getCustomSummary(drink)}</span>
 									</div>
 									<span className="text-sm font-medium shrink-0">${drink.cost.toFixed(2)}</span>
 								</Item>
@@ -426,6 +561,7 @@ export default function CashierDashboard({drinks, employeeId} : {drinks: DrinkDe
 											{selectedToppings.join(", ")}
 										</p>
 									)}
+									<p className="text-xs text-muted-foreground">{getCustomSummary(item)}</p>
 									<p className="text-sm font-semibold">{`$${item.cost.toFixed(2)}`}</p>
 								</div>
 								<Button size="icon" variant="destructive" className="ml-auto shrink-0"
