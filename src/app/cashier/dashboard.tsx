@@ -332,33 +332,14 @@ export default function CashierDashboard({drinks, employeeId} : {drinks: DrinkDe
 				}
 				setDrawerOpen(open);
 			}}>
-				<DrawerContent className="overflow-y-auto max-h-[90vh]">
+				<DrawerContent className="flex flex-col max-h-[90vh]">
 					<DrawerHeader>
 						<DrawerTitle>{drinkDetails?.displayName}</DrawerTitle>
 						<DrawerDescription>${((drinkDetails?.cost ?? 0) + currToppingCost).toFixed(2)}</DrawerDescription>
 					</DrawerHeader>
-					<div className="grid grid-cols-4 gap-4 px-4">
-						{
-							drinkToppings.map((topping, index) => (
-								<Toggle
-									className="py-8 text-lg flex flex-col gap-1"
-									variant="outline"
-									key={index}
-									onPressedChange={(pressed) => {
-										currDrinkToppings[topping.toppingId] = pressed;
-										setCurrDrinkToppings({...currDrinkToppings});
-										setCurrToppingCost(prev => pressed ? prev + topping.price : prev - topping.price);
-									}}
-								>
-									<span>{topping.displayName}</span>
-									<span className="text-xs text-muted-foreground">+${topping.price.toFixed(2)}</span>
-								</Toggle>
-							))
-						}
-					</div>
-
+					<div className="overflow-y-auto flex-1 flex flex-col gap-4 px-4 pb-4">
 					{/* Drink customizations */}
-					<div className="px-4 mt-4 flex flex-col gap-4">
+					<div className="flex flex-col gap-4">
 						<OptionGroup
 							label="Temperature"
 							options={TEMPERATURES}
@@ -391,6 +372,27 @@ export default function CashierDashboard({drinks, employeeId} : {drinks: DrinkDe
 								onChange={(e) => setCurrSpecialRequests(e.target.value)}
 							/>
 						</div>
+					</div>
+
+					<div className="grid grid-cols-4 gap-4">
+						{
+							drinkToppings.map((topping, index) => (
+								<Toggle
+									className="py-8 text-lg flex flex-col gap-1"
+									variant="outline"
+									key={index}
+									onPressedChange={(pressed) => {
+										currDrinkToppings[topping.toppingId] = pressed;
+										setCurrDrinkToppings({...currDrinkToppings});
+										setCurrToppingCost(prev => pressed ? prev + topping.price : prev - topping.price);
+									}}
+								>
+									<span>{topping.displayName}</span>
+									<span className="text-xs text-muted-foreground">+${topping.price.toFixed(2)}</span>
+								</Toggle>
+							))
+						}
+					</div>
 					</div>
 
 					<DrawerFooter>
