@@ -24,7 +24,7 @@ import {
 import { Toggle } from "@/components/ui/toggle";
 import { Badge } from "@/components/ui/badge";
 import { Spinner } from "@/components/ui/spinner";
-import { XIcon, ShoppingCartIcon, MessageCircleIcon, SendIcon, RefreshCwIcon, Volume2Icon, VolumeXIcon, CopyIcon } from "lucide-react";
+import { XIcon, ShoppingCartIcon, MessageCircleIcon, SendIcon, RefreshCwIcon, Volume2Icon, CopyIcon } from "lucide-react";
 import { v4 } from "uuid";
 import type { DrinkDetails } from "@/app/customer/page";
 
@@ -421,9 +421,6 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 	// Category tab
 	const [activeCategory, setActiveCategory] = useState("All");
 
-	// Windows Narrator toggle
-	const [narratorOn, setNarratorOn] = useState(false);
-
 	// Chat widget
 	const [chatOpen, setChatOpen] = useState(false);
 	const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
@@ -471,24 +468,6 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 		const id = setTimeout(() => checkoutTitleRef.current?.focus(), 100);
 		return () => clearTimeout(id);
 	}, [checkoutOpen]);
-
-	// Check initial Narrator state on mount
-	useEffect(() => {
-		fetch("/api/narrator")
-			.then((r) => r.json())
-			.then((d) => setNarratorOn(d.running ?? false))
-			.catch(() => {});
-	}, []);
-
-	async function toggleNarrator() {
-		try {
-			const res = await fetch("/api/narrator", { method: "POST" });
-			const data = await res.json();
-			setNarratorOn(data.running ?? false);
-		} catch {
-			// silently ignore — narrator toggle is best-effort
-		}
-	}
 
 	// Sync <html lang> with the active Google Translate target so screen readers
 	// switch to the matching pronunciation/voice rules.
@@ -952,16 +931,12 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 					</button>
 					<button
 						type="button"
-						onClick={toggleNarrator}
+						onClick={() => fetch("/api/narrator", { method: "POST" })}
 						translate="no"
-						aria-label={narratorOn ? "Turn off screen reader" : "Turn on screen reader"}
-						aria-pressed={narratorOn}
+						aria-label="Toggle screen reader"
 						className="flex items-center gap-1 px-3 py-1.5 rounded-lg border-2 border-white bg-blue-700 hover:bg-blue-600 text-white text-sm font-semibold focus:outline-none focus:ring-3 focus:ring-amber-400 focus:ring-offset-2 focus:ring-offset-blue-900"
 					>
-						{narratorOn
-							? <Volume2Icon className="w-4 h-4" aria-hidden="true" />
-							: <VolumeXIcon className="w-4 h-4" aria-hidden="true" />
-						}
+						<Volume2Icon className="w-4 h-4" aria-hidden="true" />
 						<span>Screen Reader</span>
 					</button>
 					<div
