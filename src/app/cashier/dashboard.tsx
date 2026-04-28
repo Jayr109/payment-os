@@ -1,5 +1,3 @@
-// TODO: Add suspense for dashboard to have a loading skeleton
-
 "use client";
 
 import {Item} from "@/components/ui/item";
@@ -226,12 +224,12 @@ async function pushOrderToDB(orderId: string, customerName: string) {
 }
 
 async function pushTransactionToDB(orderId: string, customerName: string, cost: number, tip: number, employeeId: number) {
-	// TODO: Date acts a bit strangely, uses a +5 timezone, need to fix
+	const now = new Date();
 	const transaction: {[key: string]: any} = {
 		id: v4(),
 		orderid: orderId,
 		name: customerName,
-		date: new Date().toISOString(),
+		date: new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString(),
 		cost: cost,
 		tip: tip,
 		employeeid: employeeId,

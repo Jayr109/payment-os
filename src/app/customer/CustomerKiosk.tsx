@@ -432,6 +432,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 	const customizeTitleRef = useRef<HTMLHeadingElement>(null);
 	const wheelTitleRef = useRef<HTMLHeadingElement>(null);
 	const checkoutTitleRef = useRef<HTMLHeadingElement>(null);
+	const prevFocusRef = useRef<HTMLElement | null>(null);
 
 	const freeToppingDiscount = hasFreeTopping
 		? (() => {
@@ -857,6 +858,26 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 		}
 	}
 
+	// ── Keyboard navigation helpers ─────────────────────────────────────────
+
+	function handleTabClick() {
+		const startEl = prevFocusRef.current;
+		prevFocusRef.current = null;
+		const focusable = Array.from(document.querySelectorAll<HTMLElement>(
+			'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+		)).filter((el) => el.offsetParent !== null);
+		const idx = startEl ? focusable.indexOf(startEl) : -1;
+		focusable[(idx + 1) % focusable.length]?.focus();
+	}
+
+	function handleEnterClick() {
+		const target = prevFocusRef.current;
+		prevFocusRef.current = null;
+		if (!target) return;
+		target.click();
+		target.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+	}
+
 	// ── Render ──────────────────────────────────────────────────────────────
 
 	return (
@@ -940,6 +961,28 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 					>
 						<Volume2Icon className="w-4 h-4" aria-hidden="true" />
 						<span>Screen Reader</span>
+					</button>
+					<button
+						type="button"
+						onPointerDown={() => { prevFocusRef.current = document.activeElement as HTMLElement; }}
+						onClick={handleTabClick}
+						translate="no"
+						aria-label="Move focus to next item (Tab)"
+						className="flex items-center gap-1 px-3 py-1.5 rounded-lg border-2 border-white bg-blue-700 hover:bg-blue-600 text-white text-sm font-semibold focus:outline-none focus:ring-3 focus:ring-amber-400 focus:ring-offset-2 focus:ring-offset-blue-900"
+					>
+						<span aria-hidden="true">⇥</span>
+						<span>Tab</span>
+					</button>
+					<button
+						type="button"
+						onPointerDown={() => { prevFocusRef.current = document.activeElement as HTMLElement; }}
+						onClick={handleEnterClick}
+						translate="no"
+						aria-label="Activate focused item (Enter)"
+						className="flex items-center gap-1 px-3 py-1.5 rounded-lg border-2 border-white bg-blue-700 hover:bg-blue-600 text-white text-sm font-semibold focus:outline-none focus:ring-3 focus:ring-amber-400 focus:ring-offset-2 focus:ring-offset-blue-900"
+					>
+						<span aria-hidden="true">↵</span>
+						<span>Enter</span>
 					</button>
 					<div
 						className="flex items-center gap-2 text-blue-100"
@@ -1533,6 +1576,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 					)}
 				</>
 			)}
+
 		</div>
 	);
 }
