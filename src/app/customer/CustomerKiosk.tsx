@@ -24,7 +24,7 @@ import {
 import { Toggle } from "@/components/ui/toggle";
 import { Badge } from "@/components/ui/badge";
 import { Spinner } from "@/components/ui/spinner";
-import { XIcon, ShoppingCartIcon, MessageCircleIcon, SendIcon, RefreshCwIcon, Volume2Icon, VolumeXIcon } from "lucide-react";
+import { XIcon, ShoppingCartIcon, MessageCircleIcon, SendIcon, RefreshCwIcon, Volume2Icon, CopyIcon } from "lucide-react";
 import { v4 } from "uuid";
 import type { DrinkDetails } from "@/app/customer/page";
 
@@ -40,6 +40,7 @@ interface OrderDrink {
 	displayName: string;
 	cost: number;
 	toppings: { [key: string]: boolean };
+	size: string;
 	temperature: string;
 	iceLevel: string;
 	sugarLevel: string;
@@ -247,6 +248,16 @@ const SUGAR_LEVELS = [
 	{ value: "120%", label: "120%" },
 ];
 
+const SIZES = [
+	{ value: "medium", label: "Medium" },
+	{ value: "large",  label: "Large (+$1.00)" },
+];
+
+const SIZE_EXTRA_COST: Record<string, number> = {
+	medium: 0,
+	large: 1.00,
+};
+
 // ─── SVG Helpers ──────────────────────────────────────────────────────────────
 
 function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
@@ -264,7 +275,8 @@ function segmentPath(cx: number, cy: number, r: number, startDeg: number, endDeg
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function getCustomSummary(item: OrderDrink): string {
-	const parts: string[] = [item.temperature === "hot" ? "Hot" : "Iced"];
+	const parts: string[] = [item.size === "large" ? "Large" : "Medium"];
+	parts.push(item.temperature === "hot" ? "Hot" : "Iced");
 	if (item.temperature !== "hot" && item.iceLevel !== "regular") {
 		const labels: Record<string, string> = { none: "No Ice", light: "Light Ice", extra: "Extra Ice" };
 		if (labels[item.iceLevel]) parts.push(labels[item.iceLevel]);
@@ -316,10 +328,12 @@ const CartItem = memo(function CartItem({
 	item,
 	index,
 	onRemove,
+	onDuplicate,
 }: {
 	item: OrderDrink;
 	index: number;
 	onRemove: (i: number) => void;
+	onDuplicate: (i: number) => void;
 }) {
 	const toppingNames = Object.entries(item.toppings)
 		.filter(([, sel]) => sel)
@@ -344,13 +358,22 @@ const CartItem = memo(function CartItem({
 					{`$${item.cost.toFixed(2)}`}
 				</div>
 			</div>
-			<button
-				onClick={() => onRemove(index)}
-				className="shrink-0 p-1 rounded-lg text-muted-foreground hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950 focus:outline-none focus:ring-2 focus:ring-red-400"
-				aria-label={`Remove ${item.displayName} from order`}
-			>
-				<XIcon className="w-4 h-4" aria-hidden="true" />
-			</button>
+			<div className="flex flex-col gap-1 shrink-0">
+				<button
+					onClick={() => onDuplicate(index)}
+					className="p-1 rounded-lg text-muted-foreground hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950 focus:outline-none focus:ring-2 focus:ring-blue-400"
+					aria-label={`Duplicate ${item.displayName}`}
+				>
+					<CopyIcon className="w-4 h-4" aria-hidden="true" />
+				</button>
+				<button
+					onClick={() => onRemove(index)}
+					className="p-1 rounded-lg text-muted-foreground hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950 focus:outline-none focus:ring-2 focus:ring-red-400"
+					aria-label={`Remove ${item.displayName} from order`}
+				>
+					<XIcon className="w-4 h-4" aria-hidden="true" />
+				</button>
+			</div>
 		</div>
 	);
 });
@@ -376,6 +399,8 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 	const [currTemperature, setCurrTemperature] = useState("iced");
 	const [currIceLevel, setCurrIceLevel] = useState("regular");
 	const [currSugarLevel, setCurrSugarLevel] = useState("100%");
+	const [currSize, setCurrSize] = useState("medium");
+	const [sizeCost, setSizeCost] = useState(0);
 
 	// Discount wheel dialog
 	const [wheelOpen, setWheelOpen] = useState(false);
@@ -393,8 +418,8 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [orderDone, setOrderDone] = useState(false);
 
-	// Windows Narrator toggle
-	const [narratorOn, setNarratorOn] = useState(false);
+	// Category tab
+	const [activeCategory, setActiveCategory] = useState("All");
 
 	// Chat widget
 	const [chatOpen, setChatOpen] = useState(false);
@@ -443,24 +468,6 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 		const id = setTimeout(() => checkoutTitleRef.current?.focus(), 100);
 		return () => clearTimeout(id);
 	}, [checkoutOpen]);
-
-	// Check initial Narrator state on mount
-	useEffect(() => {
-		fetch("/api/narrator")
-			.then((r) => r.json())
-			.then((d) => setNarratorOn(d.running ?? false))
-			.catch(() => {});
-	}, []);
-
-	async function toggleNarrator() {
-		try {
-			const res = await fetch("/api/narrator", { method: "POST" });
-			const data = await res.json();
-			setNarratorOn(data.running ?? false);
-		} catch {
-			// silently ignore — narrator toggle is best-effort
-		}
-	}
 
 	// Sync <html lang> with the active Google Translate target so screen readers
 	// switch to the matching pronunciation/voice rules.
@@ -618,12 +625,14 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 		setCurrTemperature("iced");
 		setCurrIceLevel("regular");
 		setCurrSugarLevel("100%");
+		setCurrSize("medium");
+		setSizeCost(0);
 		setCustomizeOpen(true);
 	}
 
 	function addToCart() {
 		if (!selectedDrink) return;
-		const totalItemCost = selectedDrink.cost + toppingCost;
+		const totalItemCost = selectedDrink.cost + toppingCost + sizeCost;
 		const newCount = cart.length + 1;
 		setCart((prev) => [
 			...prev,
@@ -631,6 +640,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 				...selectedDrink,
 				cost: totalItemCost,
 				toppings: { ...currToppings },
+				size: currSize,
 				temperature: currTemperature,
 				iceLevel: currIceLevel,
 				sugarLevel: currSugarLevel,
@@ -646,6 +656,8 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 		setCurrTemperature("iced");
 		setCurrIceLevel("regular");
 		setCurrSugarLevel("100%");
+		setCurrSize("medium");
+		setSizeCost(0);
 	}
 
 	const removeFromCart = useCallback((index: number) => {
@@ -659,6 +671,19 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 				);
 			}
 			return prev.toSpliced(index, 1);
+		});
+	}, []);
+
+	const duplicateInCart = useCallback((index: number) => {
+		setCart((prev) => {
+			const item = prev[index];
+			if (!item) return prev;
+			setCartTotal((t) => t + item.cost);
+			const newCount = prev.length + 1;
+			setCartAnnouncement(
+				`${item.displayName} duplicated. ${newCount} item${newCount !== 1 ? "s" : ""} in your order.`
+			);
+			return [...prev, { ...item, toppings: { ...item.toppings } }];
 		});
 	}, []);
 
@@ -742,6 +767,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 						id: v4(),
 						orderid: orderId,
 						menuitemid: drink.drinkId,
+						size: drink.size,
 						temperature: drink.temperature,
 						ice_level: drink.iceLevel,
 						sugar_level: drink.sugarLevel,
@@ -832,7 +858,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 	// ── Render ──────────────────────────────────────────────────────────────
 
 	return (
-		<div className="flex flex-col h-full overflow-hidden bg-background">
+		<div className="flex flex-col h-full overflow-hidden bg-background w-screen">
 			{/* Skip link — only visible when focused */}
 			<a
 				href="#kiosk-menu"
@@ -905,16 +931,12 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 					</button>
 					<button
 						type="button"
-						onClick={toggleNarrator}
+						onClick={() => fetch("/api/narrator", { method: "POST" })}
 						translate="no"
-						aria-label={narratorOn ? "Turn off screen reader" : "Turn on screen reader"}
-						aria-pressed={narratorOn}
+						aria-label="Toggle screen reader"
 						className="flex items-center gap-1 px-3 py-1.5 rounded-lg border-2 border-white bg-blue-700 hover:bg-blue-600 text-white text-sm font-semibold focus:outline-none focus:ring-3 focus:ring-amber-400 focus:ring-offset-2 focus:ring-offset-blue-900"
 					>
-						{narratorOn
-							? <Volume2Icon className="w-4 h-4" aria-hidden="true" />
-							: <VolumeXIcon className="w-4 h-4" aria-hidden="true" />
-						}
+						<Volume2Icon className="w-4 h-4" aria-hidden="true" />
 						<span>Screen Reader</span>
 					</button>
 					<div
@@ -942,24 +964,58 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 							Menu is loading — please ask a team member for assistance.
 						</p>
 					) : (
-						<div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
-							{drinks.map((drink) => (
-								<Button
-									key={drink.drinkId}
-									variant="outline"
-									onClick={() => openCustomizeFor(drink)}
-									className="h-auto min-h-24 flex flex-col items-start gap-1 p-6 border-2 border-blue-400 bg-background hover:bg-muted text-left rounded-2xl focus:ring-4 focus:ring-blue-500 focus:ring-offset-2 whitespace-normal shadow-sm"
-									aria-label={`${drink.displayName}, $${drink.cost.toFixed(2)}, tap to customize and add to order`}
-								>
-									<span className="text-lg font-semibold text-foreground leading-tight">
-										{drink.displayName}
-									</span>
-									<span className="text-blue-700 dark:text-blue-400 font-bold text-xl">
-										{`$${drink.cost.toFixed(2)}`}
-									</span>
-								</Button>
-							))}
-						</div>
+						<>
+							{/* Category tabs */}
+							<div className="flex flex-wrap gap-2 mb-5" role="tablist" aria-label="Drink categories">
+								{["All", ...Array.from(new Set(drinks.map((d) => d.category))).sort()].map((cat) => (
+									<button
+										key={cat}
+										type="button"
+										role="tab"
+										aria-selected={activeCategory === cat}
+										onClick={() => setActiveCategory(cat)}
+										className={`px-4 py-2 rounded-full text-sm font-semibold border-2 transition-colors focus:outline-none focus:ring-2 focus:ring-blue-400 ${
+											activeCategory === cat
+												? "bg-blue-700 text-white border-blue-700"
+												: "bg-background text-foreground border-border hover:bg-muted"
+										}`}
+									>
+										{cat}
+									</button>
+								))}
+							</div>
+
+							<div className="grid grid-cols-2 lg:grid-cols-3 gap-4" role="tabpanel">
+								{drinks
+									.filter((d) => activeCategory === "All" || d.category === activeCategory)
+									.sort((drink1, drink2) => {
+										if (drink1.featured && !drink2.featured) return -1;
+										if (!drink1.featured && drink2.featured) return 1;
+										return 0;
+									})
+									.map((drink) => (
+										<Button
+											key={drink.drinkId}
+											variant="outline"
+											onClick={() => openCustomizeFor(drink)}
+											className="h-auto min-h-24 flex flex-col items-start gap-1 p-6 border-2 border-blue-400 bg-background hover:bg-muted text-left rounded-2xl focus:ring-4 focus:ring-blue-500 focus:ring-offset-2 whitespace-normal shadow-sm"
+											aria-label={`${drink.displayName}, $${drink.cost.toFixed(2)}, tap to customize and add to order`}
+										>
+											<span className="text-lg font-semibold text-foreground leading-tight">
+												{drink.displayName}
+											</span>
+											<span className="inline-flex justify-between w-full items-end">
+												<span className="text-blue-700 dark:text-blue-400 font-bold text-xl">
+													{`$${drink.cost.toFixed(2)}`}
+												</span>
+												{drink.featured && <Badge className="ml-auto" variant="default">Featured</Badge>}
+												<Badge className={drink.featured ? "ml-2" : "ml-auto"} variant="secondary">{drink.category}</Badge>
+											</span>
+
+										</Button>
+									))}
+							</div>
+						</>
 					)}
 				</main>
 
@@ -979,7 +1035,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 							</p>
 						) : (
 							cart.map((item, i) => (
-								<CartItem key={i} item={item} index={i} onRemove={removeFromCart} />
+								<CartItem key={i} item={item} index={i} onRemove={removeFromCart} onDuplicate={duplicateInCart} />
 							))
 						)}
 					</div>
@@ -1029,6 +1085,8 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 						setCurrTemperature("iced");
 						setCurrIceLevel("regular");
 						setCurrSugarLevel("100%");
+						setCurrSize("medium");
+						setSizeCost(0);
 					}
 					setCustomizeOpen(open);
 				}}
@@ -1037,7 +1095,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 					<DrawerHeader className="shrink-0">
 						<DrawerTitle ref={customizeTitleRef} tabIndex={-1} className="text-2xl outline-none">{selectedDrink?.displayName}</DrawerTitle>
 						<DrawerDescription className="text-xl font-semibold text-blue-700">
-							{`$${((selectedDrink?.cost ?? 0) + toppingCost).toFixed(2)}`}
+							{`$${((selectedDrink?.cost ?? 0) + toppingCost + sizeCost).toFixed(2)}`}
 						</DrawerDescription>
 					</DrawerHeader>
 
@@ -1049,6 +1107,15 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 								Customize your drink:
 							</legend>
 							<div className="flex flex-col gap-4">
+								<OptionGroup
+									label="Size"
+									options={SIZES}
+									value={currSize}
+									onChange={(v) => {
+										setCurrSize(v);
+										setSizeCost(SIZE_EXTRA_COST[v] ?? 0);
+									}}
+								/>
 								<OptionGroup
 									label="Temperature"
 									options={TEMPERATURES}
@@ -1113,9 +1180,9 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 							size="lg"
 							className="py-6 text-lg bg-blue-700 hover:bg-blue-800 text-white rounded-xl boarder-0 w-full"
 							onClick={addToCart}
-							aria-label={`Add ${selectedDrink?.displayName} to order for $${((selectedDrink?.cost ?? 0) + toppingCost).toFixed(2)}`}
+							aria-label={`Add ${selectedDrink?.displayName} to order for $${((selectedDrink?.cost ?? 0) + toppingCost + sizeCost).toFixed(2)}`}
 						>
-							{`Add to Order — $${((selectedDrink?.cost ?? 0) + toppingCost).toFixed(2)}`}
+							{`Add to Order — $${((selectedDrink?.cost ?? 0) + toppingCost + sizeCost).toFixed(2)}`}
 						</Button>
 						<DrawerClose asChild>
 							<Button size="lg" variant="outline" className="rounded-xl py-6 text-lg">

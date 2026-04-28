@@ -29,7 +29,7 @@ export async function viewMItem(id: number) {
 //Customer & Cashier View
 export async function viewActiveMItem() {
   try {
-	const result = await pool.query('SELECT id, itemname, cost FROM menu_items WHERE active = true ORDER BY itemname');
+	const result = await pool.query('SELECT id, itemname, cost, category, featured FROM menu_items WHERE active = true ORDER BY category, itemname');
 	return result.rows;
   } catch (error: any) {
 	console.error('DB ERROR:', error.message);
@@ -56,15 +56,19 @@ export async function viewItemCost(id: number): Promise<number | null> {
 }
 
 export async function insertIItem(id: number, name: string, cost: number) {
-  const query = 'INSERT INTO inventory (id, name, cost) VALUES ($1, $2, $3) RETURNING *';
-  try {
-    const result = await pool.query(query, [id, name, cost]);
-    console.log(`SUCCESS: Inserted inventory item '${id}'`);
-    return Response.json(result.rows[0]);
-  } catch (error: any) {
-    console.error(`FAILURE: Could not insert inventory item |--| ${error.message}`);
-    return Response.json({ error: error.message }, { status: 500 });
-  }
+	const query = 'INSERT INTO menu_items (id, itemname, cost) VALUES ($1, $2, $3) RETURNING *';
+	try {
+		const result = await pool.query(query, [id, name, cost]);
+		console.log(`SUCCESS: Inserted inventory item '${id}'`);
+		return Response.json(result.rows[0]);
+	} catch (error: any) {
+		if ((error.message as string).startsWith("duplicate key value violates unique constraint")) {
+			console.error("FAILURE: Could not insert inventory item with duplicate primary key");
+			return Response.json({error: `An item already exists with ID ${id}.`}, {status: 500});
+		}
+		console.error(`FAILURE: Could not insert inventory item |--| ${error.message}`);
+		return Response.json({ error: error.message }, { status: 500 });
+	}
 }
 
 export async function deleteMItem(request: Request) {
