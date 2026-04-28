@@ -917,6 +917,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 							onChange={(e) => setNameInput(e.target.value)}
 							onKeyDown={(e) => { if (e.key === "Enter") handleNameSubmit(); }}
 							className="text-lg py-5"
+							maxLength={30}
 							autoFocus
 							aria-label="Enter your name"
 						/>
@@ -937,7 +938,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 
 			{/* Header */}
 			<header className="bg-blue-900 text-white flex items-center justify-between px-8 py-4 shadow-md shrink-0">
-				<span className="text-2xl font-semibold tracking-tight text-white">
+				<span className="text-2xl font-semibold tracking-tight text-white truncate max-w-xs">
 					Welcome, <span translate="no">{displayName}</span>
 				</span>
 				<div className="flex items-center gap-4">
