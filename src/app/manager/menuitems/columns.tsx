@@ -1,21 +1,20 @@
 "use client"
 
-import {updateTable} from "@/utils/db/updateTable";
-import { Checkbox } from "@/components/ui/checkbox";
-import {ColumnDef, flexRender} from "@tanstack/react-table";
-import { useState } from "react";
+import {Checkbox} from "@/components/ui/checkbox";
+import {ColumnDef} from "@tanstack/react-table";
+import {useState} from "react";
 import {Button} from "@/components/ui/button";
 import {DeleteIcon} from "lucide-react";
 import DataTable, {DataTableMeta} from "@/components/dataTable";
-import {TableHead, TableHeader, TableRow} from "@/components/ui/table";
-import {Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel} from "@/components/ui/field";
 import {z} from "zod/v4";
 import {Controller, useForm} from "react-hook-form";
 import {zodResolver} from "@hookform/resolvers/zod";
-import { Input } from "@/components/ui/input";
+import {Input} from "@/components/ui/input";
 import {Switch} from "@/components/ui/switch";
-import { Separator } from "@/components/ui/separator";
+import {Separator} from "@/components/ui/separator";
+import {toast} from "sonner";
 
 export async function setMenuItemActive(menuItemId: number, active: boolean) {
 	return fetch("/api/update", {
@@ -162,20 +161,23 @@ export const columns: ColumnDef<MenuItem>[] = [
 	},
 ];
 
-async function pushMenuItemToDB(data: any) {
+async function pushMenuItemToDB(menuItem: MenuItem) {
 	const response = await fetch(
-		"/api/data?table=menu_items",
+		"/api/menuitems/add",
 		{
 			method: "POST",
-			body: JSON.stringify(data),
+			body: JSON.stringify(menuItem),
 			headers: {
 				"Content-Type": "application/json"
 			}
 		}
 	);
+
 	if (!response.ok) {
-		throw new Error("Failed to push order to database.");
+		console.error("Failed to push order to database.");
+		console.log(response);
 	}
+	return response;
 }
 
 const CATEGORIES = ["Tea", "Coffee", "Juice", "Slushee"] as const;
@@ -201,6 +203,8 @@ const formSchema = z.object({
 })
 
 export default function MenuItemsTable({data}: {data: MenuItem[]}) {
+	const [stateData, setData] = useState<MenuItem[]>(data);
+
 	const form = useForm({
 		resolver: zodResolver(formSchema),
 		defaultValues: {
@@ -213,9 +217,30 @@ export default function MenuItemsTable({data}: {data: MenuItem[]}) {
 		}
 	});
 
-	function onAddSubmit(data: z.infer<typeof formSchema>) {
-		console.log(data);
-		pushMenuItemToDB(data);
+	function onAddSubmit(newItem: z.infer<typeof formSchema>) {
+		console.log(newItem);
+		toast.promise(
+			() => new Promise<string>((resolve, reject) => {
+				pushMenuItemToDB(newItem).then((response) => {
+					if (response.ok) {
+						const newData = stateData.concat(newItem);
+						setData(newData);
+						resolve("");
+					} else {
+						response.json().then((json) => reject(json.error));
+					}
+				});
+			}),
+			{
+				loading: "Submitting item...",
+				success: "Item created!",
+				error: (response: string) => { return {
+					message: "Error while creating item!",
+					description: `${response}`,
+				}},
+				position: "top-center",
+			}
+		);
 	}
 
 	// @ts-ignore
@@ -369,7 +394,7 @@ export default function MenuItemsTable({data}: {data: MenuItem[]}) {
 					</PopoverContent>
 				</Popover>
 			</div>
-			<DataTable columns={columns} data={data}/>
+			<DataTable columns={columns} data={stateData}/>
 		</div>
 	);
 }
