@@ -43,9 +43,6 @@ export default async function EmployeesPage() {
 			<div className="shrink-0 mx-4 my-4">
 				<EmployeesTable data={employees}/>
 			</div>
-			<div className="">
-				test
-			</div>
 		</main>
 	)
 }

@@ -43,9 +43,6 @@ export default async function MenuItemsPage() {
 			<div className="mx-4 my-4">
 				<MenuItemsTable data={menuItems}/>
 			</div>
-			<div className="shrink-0 h-128">
-				test
-			</div>
 		</main>
 	)
 }

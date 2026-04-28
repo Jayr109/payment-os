@@ -44,9 +44,6 @@ export default async function InventoryPage() {
 			<div className="shrink-0 max-h-128 mx-4 my-4 rounded-lg border overflow-auto">
 				<DataTable columns={columns} data={inventory}/>
 			</div>
-			<div className="">
-				test
-			</div>
 		</main>
 	)
 }
