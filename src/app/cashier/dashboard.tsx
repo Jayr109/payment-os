@@ -48,6 +48,7 @@ export interface OrderDrink {
 	drinkId: number,
 	cost: number,
 	toppings: {[key: string]: boolean},
+	size: string,
 	temperature: string,
 	iceLevel: string,
 	sugarLevel: string,
@@ -94,8 +95,23 @@ const SUGAR_LEVELS = [
 	{ value: "120%", label: "120%" },
 ];
 
+const SIZES = [
+	{ value: "small",   label: "Small (-$0.50)"  },
+	{ value: "regular", label: "Regular"          },
+	{ value: "large",   label: "Large (+$1.00)"   },
+];
+
+const SIZE_EXTRA_COST: Record<string, number> = {
+	small:   -0.50,
+	regular:  0,
+	large:    1.00,
+};
+
+const TAX_RATE = 0.0825;
+
 function getCustomSummary(item: OrderDrink): string {
-	const parts: string[] = [item.temperature === "hot" ? "Hot" : "Iced"];
+	const parts: string[] = [item.size === "large" ? "Large" : item.size === "small" ? "Small" : "Regular"];
+	parts.push(item.temperature === "hot" ? "Hot" : "Iced");
 	if (item.temperature !== "hot" && item.iceLevel !== "regular") {
 		const labels: Record<string, string> = { none: "No Ice", light: "Light Ice", extra: "Extra Ice" };
 		if (labels[item.iceLevel]) parts.push(labels[item.iceLevel]);
@@ -155,6 +171,7 @@ async function pushDrinkConnectorToDB(drink: OrderDrink, orderId: string): Promi
 		id: v4(),
 		orderid: orderId,
 		menuitemid: drink.drinkId,
+		size: drink.size,
 		temperature: drink.temperature,
 		ice_level: drink.iceLevel,
 		sugar_level: drink.sugarLevel,
@@ -271,6 +288,8 @@ export default function CashierDashboard({drinks, employeeId} : {drinks: DrinkDe
 
 	const [currDrinkToppings, setCurrDrinkToppings] = useState<{[key: string]: boolean}>({});
 	const [currToppingCost, setCurrToppingCost] = useState<number>(0);
+	const [currSize, setCurrSize] = useState("regular");
+	const [currSizeCost, setCurrSizeCost] = useState(0);
 	const [currTemperature, setCurrTemperature] = useState("iced");
 	const [currIceLevel, setCurrIceLevel] = useState("regular");
 	const [currSugarLevel, setCurrSugarLevel] = useState("100%");
@@ -296,7 +315,7 @@ export default function CashierDashboard({drinks, employeeId} : {drinks: DrinkDe
 
 			// Now insert transaction and drink connectors in parallel.
 			await Promise.all([
-				pushTransactionToDB(orderId, customerName, currCost, tip, employeeId),
+				pushTransactionToDB(orderId, customerName, currCost * (1 + TAX_RATE), tip, employeeId),
 				...currDrinks.map((drink) => pushDrinkConnectorToDB(drink, orderId)),
 			]);
 
@@ -325,6 +344,8 @@ export default function CashierDashboard({drinks, employeeId} : {drinks: DrinkDe
 				if (!open) {
 					setCurrDrinkToppings({});
 					setCurrToppingCost(0);
+					setCurrSize("regular");
+					setCurrSizeCost(0);
 					setCurrTemperature("iced");
 					setCurrIceLevel("regular");
 					setCurrSugarLevel("100%");
@@ -335,11 +356,20 @@ export default function CashierDashboard({drinks, employeeId} : {drinks: DrinkDe
 				<DrawerContent className="flex flex-col max-h-[90vh]">
 					<DrawerHeader>
 						<DrawerTitle>{drinkDetails?.displayName}</DrawerTitle>
-						<DrawerDescription>${((drinkDetails?.cost ?? 0) + currToppingCost).toFixed(2)}</DrawerDescription>
+						<DrawerDescription>${((drinkDetails?.cost ?? 0) + currToppingCost + currSizeCost).toFixed(2)}</DrawerDescription>
 					</DrawerHeader>
 					<div className="overflow-y-auto flex-1 flex flex-col gap-4 px-4 pb-4">
 					{/* Drink customizations */}
 					<div className="flex flex-col gap-4">
+						<OptionGroup
+							label="Size"
+							options={SIZES}
+							value={currSize}
+							onChange={(v) => {
+								setCurrSize(v);
+								setCurrSizeCost(SIZE_EXTRA_COST[v] ?? 0);
+							}}
+						/>
 						<OptionGroup
 							label="Temperature"
 							options={TEMPERATURES}
@@ -399,12 +429,13 @@ export default function CashierDashboard({drinks, employeeId} : {drinks: DrinkDe
 						<Button
 							size="lg"
 							onClick={() => {
-								const drinkCost = (drinkDetails?.cost ?? 0) + currToppingCost;
+								const drinkCost = (drinkDetails?.cost ?? 0) + currToppingCost + currSizeCost;
 								setCurrDrinks([...currDrinks, {
 									drinkId: drinkDetails?.drinkId ?? 0,
 									displayName: drinkDetails?.displayName ?? "",
 									cost: drinkCost,
 									toppings: {...currDrinkToppings},
+									size: currSize,
 									temperature: currTemperature,
 									iceLevel: currIceLevel,
 									sugarLevel: currSugarLevel,
@@ -412,6 +443,8 @@ export default function CashierDashboard({drinks, employeeId} : {drinks: DrinkDe
 								}]);
 								setCurrDrinkToppings({});
 								setCurrToppingCost(0);
+								setCurrSize("regular");
+								setCurrSizeCost(0);
 								setCurrTemperature("iced");
 								setCurrIceLevel("regular");
 								setCurrSugarLevel("100%");
@@ -500,9 +533,19 @@ export default function CashierDashboard({drinks, employeeId} : {drinks: DrinkDe
 							);
 						})}
 						{currDrinks.length > 0 && (
-							<div className="flex justify-between px-2 pt-1 border-t font-semibold">
-								<span>Total</span>
-								<span>${currCost.toFixed(2)}</span>
+							<div className="flex flex-col gap-1 px-2 pt-1 border-t">
+								<div className="flex justify-between text-sm text-muted-foreground">
+									<span>Subtotal</span>
+									<span>${currCost.toFixed(2)}</span>
+								</div>
+								<div className="flex justify-between text-sm text-muted-foreground">
+									<span>Tax (8.25%)</span>
+									<span>${(currCost * TAX_RATE).toFixed(2)}</span>
+								</div>
+								<div className="flex justify-between font-semibold">
+									<span>Total</span>
+									<span>${(currCost * (1 + TAX_RATE)).toFixed(2)}</span>
+								</div>
 							</div>
 						)}
 					</div>
@@ -580,8 +623,19 @@ export default function CashierDashboard({drinks, employeeId} : {drinks: DrinkDe
 						);
 					})
 				}
-				<Item variant="outline" className="mt-auto">
-					<span key={currCost}>{`$${currCost.toFixed(2)}`}</span>
+				<Item variant="outline" className="mt-auto flex flex-col gap-0.5">
+					<div className="flex justify-between text-sm text-muted-foreground w-full">
+						<span>Subtotal</span>
+						<span>${currCost.toFixed(2)}</span>
+					</div>
+					<div className="flex justify-between text-sm text-muted-foreground w-full">
+						<span>Tax (8.25%)</span>
+						<span>${(currCost * TAX_RATE).toFixed(2)}</span>
+					</div>
+					<div className="flex justify-between font-semibold w-full">
+						<span>Total</span>
+						<span>${(currCost * (1 + TAX_RATE)).toFixed(2)}</span>
+					</div>
 				</Item>
 			</div>
 		</div>

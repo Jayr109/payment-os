@@ -249,13 +249,15 @@ const SUGAR_LEVELS = [
 ];
 
 const SIZES = [
-	{ value: "medium", label: "Medium" },
-	{ value: "large",  label: "Large (+$1.00)" },
+	{ value: "small",   label: "Small (-$0.50)"  },
+	{ value: "regular", label: "Regular"          },
+	{ value: "large",   label: "Large (+$1.00)"   },
 ];
 
 const SIZE_EXTRA_COST: Record<string, number> = {
-	medium: 0,
-	large: 1.00,
+	small:   -0.50,
+	regular:  0,
+	large:    1.00,
 };
 
 // ─── SVG Helpers ──────────────────────────────────────────────────────────────
@@ -275,7 +277,7 @@ function segmentPath(cx: number, cy: number, r: number, startDeg: number, endDeg
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function getCustomSummary(item: OrderDrink): string {
-	const parts: string[] = [item.size === "large" ? "Large" : "Medium"];
+	const parts: string[] = [item.size === "large" ? "Large" : item.size === "small" ? "Small" : "Regular"];
 	parts.push(item.temperature === "hot" ? "Hot" : "Iced");
 	if (item.temperature !== "hot" && item.iceLevel !== "regular") {
 		const labels: Record<string, string> = { none: "No Ice", light: "Light Ice", extra: "Extra Ice" };
@@ -399,7 +401,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 	const [currTemperature, setCurrTemperature] = useState("iced");
 	const [currIceLevel, setCurrIceLevel] = useState("regular");
 	const [currSugarLevel, setCurrSugarLevel] = useState("100%");
-	const [currSize, setCurrSize] = useState("medium");
+	const [currSize, setCurrSize] = useState("regular");
 	const [sizeCost, setSizeCost] = useState(0);
 
 	// Discount wheel dialog
@@ -625,7 +627,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 		setCurrTemperature("iced");
 		setCurrIceLevel("regular");
 		setCurrSugarLevel("100%");
-		setCurrSize("medium");
+		setCurrSize("regular");
 		setSizeCost(0);
 		setCustomizeOpen(true);
 	}
@@ -656,7 +658,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 		setCurrTemperature("iced");
 		setCurrIceLevel("regular");
 		setCurrSugarLevel("100%");
-		setCurrSize("medium");
+		setCurrSize("regular");
 		setSizeCost(0);
 	}
 
@@ -1075,7 +1077,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 						setCurrTemperature("iced");
 						setCurrIceLevel("regular");
 						setCurrSugarLevel("100%");
-						setCurrSize("medium");
+						setCurrSize("regular");
 						setSizeCost(0);
 					}
 					setCustomizeOpen(open);
