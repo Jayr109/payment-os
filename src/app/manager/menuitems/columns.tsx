@@ -1,21 +1,20 @@
 "use client"
 
-import {updateTable} from "@/utils/db/updateTable";
-import { Checkbox } from "@/components/ui/checkbox";
-import {ColumnDef, flexRender} from "@tanstack/react-table";
-import { useState } from "react";
+import {Checkbox} from "@/components/ui/checkbox";
+import {ColumnDef} from "@tanstack/react-table";
+import {useState} from "react";
 import {Button} from "@/components/ui/button";
 import {DeleteIcon} from "lucide-react";
 import DataTable, {DataTableMeta} from "@/components/dataTable";
-import {TableHead, TableHeader, TableRow} from "@/components/ui/table";
-import {Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel} from "@/components/ui/field";
 import {z} from "zod/v4";
 import {Controller, useForm} from "react-hook-form";
 import {zodResolver} from "@hookform/resolvers/zod";
-import { Input } from "@/components/ui/input";
+import {Input} from "@/components/ui/input";
 import {Switch} from "@/components/ui/switch";
-import { Separator } from "@/components/ui/separator";
+import {Separator} from "@/components/ui/separator";
+import {toast} from "sonner";
 
 export async function setMenuItemActive(menuItemId: number, active: boolean) {
 	return fetch("/api/update", {
@@ -24,6 +23,22 @@ export async function setMenuItemActive(menuItemId: number, active: boolean) {
 			tableName: "menu_items",
 			colToUpdate: "active",
 			newValue: active ? "true" : "false",
+			conditionCol: "id",
+			conditionVal: menuItemId.toString(),
+		}),
+		headers: {
+			"Content-Type": "application/json",
+		}
+	});
+}
+
+export async function setMenuItemFeatured(menuItemId: number, featured: boolean) {
+	return fetch("/api/update", {
+		method: "POST",
+		body: JSON.stringify({
+			tableName: "menu_items",
+			colToUpdate: "featured",
+			newValue: featured ? "true" : "false",
 			conditionCol: "id",
 			conditionVal: menuItemId.toString(),
 		}),
@@ -53,6 +68,7 @@ export type MenuItem = {
 	cost: number,
 	active: boolean,
 	category: string,
+	featured: boolean,
 }
 
 export const columns: ColumnDef<MenuItem>[] = [
@@ -86,10 +102,33 @@ export const columns: ColumnDef<MenuItem>[] = [
 					checked={checkboxState}
 					disabled={waitingForDB}
 					onCheckedChange={(value) => {
-						console.log(`menu item id ${menuItem.id} checked changed to ${value.valueOf()}`);
+						console.log(`menu item id ${menuItem.id} enabled changed to ${value.valueOf()}`);
 						setCheckboxState(!checkboxState);
 						setWaitingForDB(true)
 						setMenuItemActive(menuItem.id, value.valueOf() as boolean).then(() => {setWaitingForDB(false)});
+					}}
+				/>
+			)
+		}
+	},
+	{
+		accessorKey: "featured",
+		header: "Featured",
+		cell: ({ row, getValue, renderValue, table, column}) => {
+			const menuItem = row.original;
+			const [checkboxState, setCheckboxState] = useState(menuItem.featured);
+
+			const [waitingForDB, setWaitingForDB] = useState(false);
+
+			return (
+				<Checkbox
+					checked={checkboxState}
+					disabled={waitingForDB}
+					onCheckedChange={(value) => {
+						console.log(`menu item id ${menuItem.id} featured changed to ${value.valueOf()}`);
+						setCheckboxState(!checkboxState);
+						setWaitingForDB(true)
+						setMenuItemFeatured(menuItem.id, value.valueOf() as boolean).then(() => {setWaitingForDB(false)});
 					}}
 				/>
 			)
@@ -122,20 +161,23 @@ export const columns: ColumnDef<MenuItem>[] = [
 	},
 ];
 
-async function pushMenuItemToDB(data: any) {
+async function pushMenuItemToDB(menuItem: MenuItem) {
 	const response = await fetch(
-		"/api/data?table=menu_items",
+		"/api/menuitems/add",
 		{
 			method: "POST",
-			body: JSON.stringify(data),
+			body: JSON.stringify(menuItem),
 			headers: {
 				"Content-Type": "application/json"
 			}
 		}
 	);
+
 	if (!response.ok) {
-		throw new Error("Failed to push order to database.");
+		console.error("Failed to push order to database.");
+		console.log(response);
 	}
+	return response;
 }
 
 const CATEGORIES = ["Tea", "Coffee", "Juice", "Slushee"] as const;
@@ -155,10 +197,14 @@ const formSchema = z.object({
 	category: z
 		.enum(CATEGORIES),
 	active: z
-		.boolean()
+		.boolean(),
+	featured: z
+		.boolean(),
 })
 
 export default function MenuItemsTable({data}: {data: MenuItem[]}) {
+	const [stateData, setData] = useState<MenuItem[]>(data);
+
 	const form = useForm({
 		resolver: zodResolver(formSchema),
 		defaultValues: {
@@ -166,13 +212,35 @@ export default function MenuItemsTable({data}: {data: MenuItem[]}) {
 			itemname: "",
 			cost: 0,
 			category: "Tea" as const,
-			active: false
+			active: false,
+			featured: false,
 		}
 	});
 
-	function onAddSubmit(data: z.infer<typeof formSchema>) {
-		console.log(data);
-		pushMenuItemToDB(data);
+	function onAddSubmit(newItem: z.infer<typeof formSchema>) {
+		console.log(newItem);
+		toast.promise(
+			() => new Promise<string>((resolve, reject) => {
+				pushMenuItemToDB(newItem).then((response) => {
+					if (response.ok) {
+						const newData = stateData.concat(newItem);
+						setData(newData);
+						resolve("");
+					} else {
+						response.json().then((json) => reject(json.error));
+					}
+				});
+			}),
+			{
+				loading: "Submitting item...",
+				success: "Item created!",
+				error: (response: string) => { return {
+					message: "Error while creating item!",
+					description: `${response}`,
+				}},
+				position: "top-center",
+			}
+		);
 	}
 
 	// @ts-ignore
@@ -292,6 +360,26 @@ export default function MenuItemsTable({data}: {data: MenuItem[]}) {
 											</Field>
 										)}
 									/>
+									<Controller
+										name="featured"
+										control={form.control}
+										render={({field, fieldState}) => (
+											<Field data-invalid={fieldState.invalid} orientation="horizontal">
+												<FieldContent>
+													<FieldLabel htmlFor="add-form-featured">Featured</FieldLabel>
+												</FieldContent>
+												<Switch
+													name={field.name}
+													checked={field.value}
+													onCheckedChange={field.onChange}
+													aria-invalid={fieldState.invalid}
+												/>
+												{fieldState.invalid && (
+													<FieldError errors={[fieldState.error]}/>
+												)}
+											</Field>
+										)}
+									/>
 								</FieldGroup>
 								<Separator/>
 								<FieldGroup>
@@ -306,7 +394,7 @@ export default function MenuItemsTable({data}: {data: MenuItem[]}) {
 					</PopoverContent>
 				</Popover>
 			</div>
-			<DataTable columns={columns} data={data}/>
+			<DataTable columns={columns} data={stateData}/>
 		</div>
 	);
 }
