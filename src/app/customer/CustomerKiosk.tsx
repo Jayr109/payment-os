@@ -1143,6 +1143,30 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 						<DrawerDescription className="text-xl font-semibold text-blue-700">
 							{`$${((selectedDrink?.cost ?? 0) + toppingCost + sizeCost).toFixed(2)}`}
 						</DrawerDescription>
+						<div className="flex gap-2 justify-end mt-1">
+							<button
+								type="button"
+								onPointerDown={() => { prevFocusRef.current = document.activeElement as HTMLElement; }}
+								onClick={handleTabClick}
+								translate="no"
+								aria-label="Move focus to next item (Tab)"
+								className="flex items-center gap-1 px-3 py-1.5 rounded-lg border-2 border-blue-700 bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold focus:outline-none focus:ring-3 focus:ring-amber-400 focus:ring-offset-2"
+							>
+								<span aria-hidden="true">⇥</span>
+								<span>Tab</span>
+							</button>
+							<button
+								type="button"
+								onPointerDown={() => { prevFocusRef.current = document.activeElement as HTMLElement; }}
+								onClick={handleEnterClick}
+								translate="no"
+								aria-label="Activate focused item (Enter)"
+								className="flex items-center gap-1 px-3 py-1.5 rounded-lg border-2 border-blue-700 bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold focus:outline-none focus:ring-3 focus:ring-amber-400 focus:ring-offset-2"
+							>
+								<span aria-hidden="true">↵</span>
+								<span>Enter</span>
+							</button>
+						</div>
 					</DrawerHeader>
 
 					{/* Scrollable toppings — constrained so footer is always visible */}
@@ -1254,7 +1278,7 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 						</DialogDescription>
 					</DialogHeader>
 
-					<div className="flex justify-center">
+					<div className="flex justify-center gap-2">
 						<button
 							type="button"
 							onClick={() => retranslate(0)}
@@ -1263,6 +1287,28 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 						>
 							<RefreshCwIcon className="w-4 h-4" aria-hidden="true" />
 							<span>Refresh translation</span>
+						</button>
+						<button
+							type="button"
+							onPointerDown={() => { prevFocusRef.current = document.activeElement as HTMLElement; }}
+							onClick={handleTabClick}
+							translate="no"
+							aria-label="Move focus to next item (Tab)"
+							className="flex items-center gap-1 px-3 py-1.5 rounded-lg border-2 border-blue-700 bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold focus:outline-none focus:ring-3 focus:ring-amber-400 focus:ring-offset-2"
+						>
+							<span aria-hidden="true">⇥</span>
+							<span>Tab</span>
+						</button>
+						<button
+							type="button"
+							onPointerDown={() => { prevFocusRef.current = document.activeElement as HTMLElement; }}
+							onClick={handleEnterClick}
+							translate="no"
+							aria-label="Activate focused item (Enter)"
+							className="flex items-center gap-1 px-3 py-1.5 rounded-lg border-2 border-blue-700 bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold focus:outline-none focus:ring-3 focus:ring-amber-400 focus:ring-offset-2"
+						>
+							<span aria-hidden="true">↵</span>
+							<span>Enter</span>
 						</button>
 					</div>
 
@@ -1402,15 +1448,43 @@ export default function CustomerKiosk({ drinks, customerName = "Customer" }: { d
 			>
 				<DialogContent className="max-w-md" showCloseButton={!isSubmitting}>
 					<DialogHeader>
-						<DialogTitle ref={checkoutTitleRef} tabIndex={-1} className="text-2xl outline-none">
-							<span>{orderDone ? "Order Placed!" : "Review Your Order"}</span>
-						</DialogTitle>
-						<DialogDescription>
-							<span>{orderDone
-								? "Your order has been sent to the kitchen. Thank you!"
-								: "Confirm your items below, then place your order."}
-							</span>
-						</DialogDescription>
+						<div className="flex items-start justify-between gap-2">
+							<div className="flex-1">
+								<DialogTitle ref={checkoutTitleRef} tabIndex={-1} className="text-2xl outline-none">
+									<span>{orderDone ? "Order Placed!" : "Review Your Order"}</span>
+								</DialogTitle>
+								<DialogDescription>
+									<span>{orderDone
+										? "Your order has been sent to the kitchen. Thank you!"
+										: "Confirm your items below, then place your order."}
+									</span>
+								</DialogDescription>
+							</div>
+							<div className="flex gap-2 shrink-0">
+								<button
+									type="button"
+									onPointerDown={() => { prevFocusRef.current = document.activeElement as HTMLElement; }}
+									onClick={handleTabClick}
+									translate="no"
+									aria-label="Move focus to next item (Tab)"
+									className="flex items-center gap-1 px-3 py-1.5 rounded-lg border-2 border-blue-700 bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold focus:outline-none focus:ring-3 focus:ring-amber-400 focus:ring-offset-2"
+								>
+									<span aria-hidden="true">⇥</span>
+									<span>Tab</span>
+								</button>
+								<button
+									type="button"
+									onPointerDown={() => { prevFocusRef.current = document.activeElement as HTMLElement; }}
+									onClick={handleEnterClick}
+									translate="no"
+									aria-label="Activate focused item (Enter)"
+									className="flex items-center gap-1 px-3 py-1.5 rounded-lg border-2 border-blue-700 bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold focus:outline-none focus:ring-3 focus:ring-amber-400 focus:ring-offset-2"
+								>
+									<span aria-hidden="true">↵</span>
+									<span>Enter</span>
+								</button>
+							</div>
+						</div>
 					</DialogHeader>
 
 					{/* Success state — kept in DOM always, shown via CSS to avoid removeChild errors when Google Translate is active */}
