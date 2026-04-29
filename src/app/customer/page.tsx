@@ -15,7 +15,7 @@ export default async function CustomerPage() {
 	try {
 		const result = await viewActiveMItem();
 		if (!result?.length) {
-			throw new Error("No active menu items found");
+			throw new Error("No active menu items found!");
 		}
 
 		drinks = result.map((row) => ({
