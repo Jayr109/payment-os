@@ -159,7 +159,7 @@ const checkoutFormSchema = z.object({
 		.string()
 		.min(3, "Customer name must be at least 3 charcaters.")
 		.max(64, "Customer name must not exceed 64 characters."),
-	tip: z
+	tip: z.coerce
 		.number({ error: "Tip must be a number." })
 		.min(0, "Tip cannot be negative."),
 })
@@ -270,14 +270,14 @@ export default function CashierDashboard({drinks, employeeId} : {drinks: DrinkDe
 	// 	{displayName: "Strawberry Ice Blended with Lychee Jelly and Ice Cream", drinkId: 15, cost: 6.50},
 	// ];
 
-	const form = useForm<z.infer<typeof checkoutFormSchema>>({
+	const form = useForm({
 		resolver: zodResolver(checkoutFormSchema),
 		defaultValues: {
 			customerName: "",
 			tip: 0,
 		},
 	});
-	
+
 	const [drawerOpen, setDrawerOpen] = useState(false);
 
 	const [checkoutDrawerOpen, setCheckoutDrawerOpen] = useState(false);
@@ -503,6 +503,7 @@ export default function CashierDashboard({drinks, employeeId} : {drinks: DrinkDe
 										min="0"
 										step="0.01"
 										placeholder="0.00"
+										value={field.value as string}
 									/>
 									{fieldState.invalid && (
 										<FieldError errors={[fieldState.error]} />
