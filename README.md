@@ -30,19 +30,8 @@ API routes live under `src/app/api`; each interface is a route group under `src/
 
 ## Team
 
-Built by **Team 84**. Commit counts across the full history:
-
-| Contributor | Commits |
-|---|---|
-| BlakeleyNicholson | 67 |
-| **Jay Rasmuson** | 45 |
-| Mtgmemes | 18 |
-| gabp04-tamu | 16 |
-| CaptainGold1 | 1 |
-
-This repository is a personal mirror of the original team repository, kept so the work
-remains reachable after graduation. **It is a team project, not solo work** — the full
-commit history of every contributor is preserved here intact.
+A team project built for CSCE 331 at Texas A&M by Team 84 — BlakeleyNicholson,
+Jay Rasmuson, Mtgmemes, gabp04-tamu and CaptainGold1.
 
 ---
 
